@@ -1,3 +1,13 @@
+## [14.6.0](https://github.com/GMOD/cram-js/compare/v14.5.0...v14.6.0) (2026-11-29)
+
+### Features
+
+- The clip getters count a hard clip and the soft clip inside it ([de9241c](https://github.com/GMOD/cram-js/commit/de9241c003776000378bbdb572a31abb579ca437))
+
+### Other Changes
+
+- Rebuild the inlined slice worker after the clip getter change ([b435867](https://github.com/GMOD/cram-js/commit/b4358671476f1740a1234865a8e0db1e906bba27))
+
 ## [14.5.0](https://github.com/GMOD/cram-js/compare/v14.4.0...v14.5.0) (2026-11-15)
 
 ### Bug Fixes
