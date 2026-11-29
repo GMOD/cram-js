@@ -160,6 +160,18 @@ export interface CramRecordArgs {
   templateSize?: number
 }
 
+/**
+ * Whether `op` extends a clip run read from the outside in, where `previousOp`
+ * is the op before it in that run or -1 at the end of the alignment: a hard
+ * clip, then the soft clip inside it, each possibly several features long.
+ */
+function continuesClip(op: number, previousOp: number) {
+  return (
+    op === CIGAR_SOFT_CLIP ||
+    (op === CIGAR_HARD_CLIP && previousOp !== CIGAR_SOFT_CLIP)
+  )
+}
+
 function decodeReadSequence(cramRecord: CramRecord, refRegion: RefRegion) {
   // if it has no length, it has no sequence
   if (!cramRecord.lengthOnRef && !cramRecord.readLength) {
@@ -1156,18 +1168,13 @@ export default class CramRecord {
   }
 
   /**
-   * How many bases the **first** CIGAR operation clips, or 0 when it is not a
-   * clip. Equivalently `getNumericCigar()[0]`, without the CIGAR.
+   * How many bases the clip at the start of the alignment covers: the hard
+   * clip and the soft clip inside it together, so `5H4S…` gives 9, or 0 when
+   * the alignment starts with neither.
    *
-   * Reads only the features at the start of the record — a clipped read has its
-   * clip in the first feature or two — so this is O(1) where walking the CIGAR
-   * to look at its first operation is O(operations), and a long read has
-   * thousands. Note it reports that one operation and no more: a read whose
-   * CIGAR is `5H4S…` clips 5 here, not 9, exactly as reading `[0]` would.
-   *
-   * See {@link clipLengthAtStartOfRead} in a genome browser for what this is
-   * for: placing a read's clipped bases needs this one number and nothing else
-   * the CIGAR carries.
+   * Reads only the features at the start of the record, so this is O(1) where
+   * walking the CIGAR is O(operations), and a long read has thousands. See
+   * {@link clipLengthAtStartOfRead} in a genome browser for what this is for.
    */
   getLeadingClipLength() {
     const arena = this.readFeatureArena
@@ -1175,65 +1182,44 @@ export default class CramRecord {
       return 0
     }
     const end = this.readFeatureStart + this.readFeatureCount
-    let refPos = this.start
-    let clipOp = -1
+    let previousOp = -1
     let total = 0
     for (let i = this.readFeatureStart; i < end; i++) {
       if (!RF_POSITIONAL[arena.codes[i]!]) {
         continue
       }
-      // reference bases before this feature are a leading match, so whatever
-      // follows can no longer be the first operation
-      if (arena.refPos[i]! > refPos) {
+      // reference bases before this feature are a leading match, which ends
+      // the clip
+      if (arena.refPos[i]! > this.start) {
         break
       }
       const packed = this.cigarOpOf(i)
       const length = packed >> 4
-      if (length === 0) {
-        // a zero-length operation is dropped rather than emitted, so it neither
-        // starts nor ends the leading run
-        continue
-      }
-      const op = packed & 0xf
-      if (clipOp < 0) {
-        if (op !== CIGAR_SOFT_CLIP && op !== CIGAR_HARD_CLIP) {
-          return 0
+      // a zero-length operation is dropped rather than emitted
+      if (length > 0) {
+        const op = packed & 0xf
+        if (!continuesClip(op, previousOp)) {
+          break
         }
-        clipOp = op
-      } else if (op !== clipOp) {
-        // a different operation ends the first run
-        break
-      }
-      // adjacent same-op features merge into one operation, so 5H5H is one 10H
-      total += length
-      if (op === CIGAR_DEL || op === CIGAR_REF_SKIP) {
-        refPos += length
+        previousOp = op
+        total += length
       }
     }
     return total
   }
 
   /**
-   * How many bases the **last** CIGAR operation clips, or 0 when it is not a
-   * clip. Equivalently the last element of the CIGAR, without the CIGAR.
+   * How many bases the clip at the end of the alignment covers: the soft clip
+   * and the hard clip outside it together, so `…4S5H` gives 9, or 0 when the
+   * alignment ends with neither. A reverse-strand read's clip at the start of
+   * the read *as sequenced* is this one.
    *
-   * The companion to {@link getLeadingClipLength}, and O(1) in the same way: a
-   * reverse-strand read's clip at the start of the read *as sequenced* is the
-   * clip at the end of its alignment, so a genome browser needs both.
-   *
-   * Whether a trailing clip is really the last *operation* turns on whether any
-   * read bases follow it — those become a trailing match, and then the last
-   * operation is that M. That is the read bases every earlier operation
-   * consumed, which looks like it needs the whole walk. It does not: the walk
-   * reaches each feature having emitted exactly `pos[i]` read bases, so the
-   * total is `pos[last] + whatever the last feature itself consumes`. Verified
-   * against the walk over every record of every fixture plus 628 long reads —
-   * ~82,000 records, 13,586 of them trailing-clipped — and pinned by the sweep
-   * in `test/getcigar.test.ts`.
-   *
-   * A record whose `pos` column disagreed with its reference positions could
-   * break that identity, but only towards reporting no clip: the guard below
-   * returns 0 whenever the accounting says read bases remain.
+   * O(1) like {@link getLeadingClipLength}. Whether the clip really ends the
+   * alignment turns on whether any read bases follow it, as a trailing match.
+   * No walk is needed for that: the walk reaches each feature having emitted
+   * exactly `pos[i]` read bases, so the read bases consumed through the last
+   * feature are `pos[last]` plus what that feature consumes. A record whose
+   * `pos` column disagreed could only make this report no clip.
    */
   getTrailingClipLength() {
     const arena = this.readFeatureArena
@@ -1241,7 +1227,7 @@ export default class CramRecord {
       return 0
     }
     const start = this.readFeatureStart
-    let clipOp = -1
+    let previousOp = -1
     let total = 0
     let previousRefPos = -1
     for (let i = start + this.readFeatureCount - 1; i >= start; i--) {
@@ -1250,31 +1236,27 @@ export default class CramRecord {
       }
       const packed = this.cigarOpOf(i)
       const length = packed >> 4
-      if (length === 0) {
-        // a zero-length operation is dropped rather than emitted
-        continue
-      }
-      const op = packed & 0xf
-      if (clipOp < 0) {
-        // read bases consumed by everything up to and including this feature;
-        // a hard clip consumes none, which is why it is not simply `pos + length`
-        const consumesRead =
-          op === CIGAR_SOFT_CLIP || op === CIGAR_INS || op === CIGAR_MATCH
-        if (arena.pos[i]! + (consumesRead ? length : 0) < this.readLength) {
-          // read bases follow, so the last operation is a match, not this
-          return 0
+      // a zero-length operation is dropped rather than emitted
+      if (length > 0) {
+        const op = packed & 0xf
+        if (previousOp < 0) {
+          // a hard clip consumes no read bases, so this is not `pos + length`
+          const consumesRead =
+            op === CIGAR_SOFT_CLIP || op === CIGAR_INS || op === CIGAR_MATCH
+          if (arena.pos[i]! + (consumesRead ? length : 0) < this.readLength) {
+            return 0
+          }
+        } else if (arena.refPos[i]! !== previousRefPos) {
+          // reference bases in between are a match, which ends the clip
+          break
         }
-        if (op !== CIGAR_SOFT_CLIP && op !== CIGAR_HARD_CLIP) {
-          return 0
+        if (!continuesClip(op, previousOp)) {
+          break
         }
-        clipOp = op
-      } else if (op !== clipOp || arena.refPos[i]! !== previousRefPos) {
-        // a different operation, or reference bases in between, ends the run
-        break
+        previousOp = op
+        previousRefPos = arena.refPos[i]!
+        total += length
       }
-      previousRefPos = arena.refPos[i]!
-      // adjacent same-op features merge into one operation, so 5H5H is one 10H
-      total += length
     }
     return total
   }

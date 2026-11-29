@@ -115,6 +115,8 @@ const files = [
   'c1#pad2.3.0.cram',
   'c2#pad.3.0.cram',
   'hard_clipping.cram',
+  // htslib's, with two records clipped 5H10S20M10S5H
+  'md#1.tmp.cram',
 ]
 
 test.each(files)('getCigarString cross-checks %s', async file => {
@@ -507,19 +509,28 @@ test('packs into BAM-style (length << 4) | op', () => {
 
 // ---------------------------------------------------------------------------
 // getLeadingClipLength / getTrailingClipLength — O(1) answers that must agree
-// exactly with reading the first/last operation off the full walk.
+// exactly with summing the clip operations at each end of the full walk.
 // ---------------------------------------------------------------------------
 
-/** the clips as reading the first and last operation off the full walk gives them */
+/** a hard clip then a soft clip, read from the outside in */
+function outerClip(ops: [number, number][]) {
+  let i = 0
+  let total = 0
+  if (ops[i]?.[0] === CIGAR_HARD_CLIP) {
+    total += ops[i]![1]
+    i++
+  }
+  if (ops[i]?.[0] === CIGAR_SOFT_CLIP) {
+    total += ops[i]![1]
+  }
+  return total
+}
+
 function clipsFromWalk(record: CramRecord) {
   const ops = collectOps(record)
-  const isClip = (op: number) =>
-    op === CIGAR_SOFT_CLIP || op === CIGAR_HARD_CLIP
-  const first = ops[0]
-  const last = ops.at(-1)
   return {
-    leading: first && isClip(first[0]) ? first[1] : 0,
-    trailing: last && isClip(last[0]) ? last[1] : 0,
+    leading: outerClip(ops),
+    trailing: outerClip(ops.toReversed()),
   }
 }
 
@@ -548,8 +559,7 @@ test.each(files)('clip getters agree with the CIGAR walk %s', async file => {
   clippedTotal += clipped
 })
 
-test('the leading clip getter reports only the first operation', () => {
-  // 5H4S… — the leading run is the 5H alone, not 9
+test('the leading clip getter counts a hard clip and the soft clip inside it', () => {
   const record = makeRecord({
     flags: 0,
     readLength: 18,
@@ -562,7 +572,7 @@ test('the leading clip getter reports only the first operation', () => {
     ],
   })
   expect(record.getCigarString()).toBe('5H4S10M4S5H')
-  expect(record.getLeadingClipLength()).toBe(5)
+  expect(record.getLeadingClipLength()).toBe(9)
 })
 
 test('every fixture record above was checked, and some were clipped', () => {
@@ -606,8 +616,7 @@ test('a mid-read soft clip is not the first operation', () => {
   expect(record.getLeadingClipLength()).toBe(0)
 })
 
-test('the trailing clip getter reports only the last operation', () => {
-  // 5H4S10M4S5H — the trailing run is the 5H alone, not 9
+test('the trailing clip getter counts a soft clip and the hard clip outside it', () => {
   const record = makeRecord({
     flags: 0,
     readLength: 18,
@@ -620,7 +629,7 @@ test('the trailing clip getter reports only the last operation', () => {
     ],
   })
   expect(record.getCigarString()).toBe('5H4S10M4S5H')
-  expect(record.getTrailingClipLength()).toBe(5)
+  expect(record.getTrailingClipLength()).toBe(9)
 })
 
 test('a mid-read soft clip is not the last operation either', () => {

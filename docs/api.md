@@ -218,8 +218,8 @@ them into a local variable instead of accessing them in a loop.
 | `getMismatches(opts?)`             | `Mismatch[]`             | each difference from the reference; see [`Mismatch`](#mismatch) |
 | `getTag(name)`                     | tag value or `undefined` | one auxiliary tag                                               |
 | `qualityScoreAt(pos)`              | `number`                 | quality at a 0-based read position; `-1` when the file has none |
-| `getLeadingClipLength()`           | `number`                 | bases clipped by the first CIGAR operation, or 0                |
-| `getTrailingClipLength()`          | `number`                 | bases clipped by the last CIGAR operation, or 0                 |
+| `getLeadingClipLength()`           | `number`                 | bases clipped at the start of the alignment, H and S together   |
+| `getTrailingClipLength()`          | `number`                 | bases clipped at the end of the alignment, S and H together     |
 | `getPairOrientation()`             | `string \| undefined`    | `F1R2`-style orientation; `undefined` for an unpaired read      |
 | `forEachCigarOp(callback)`         |                          | the CIGAR, one operation at a time                              |
 | `forEachMismatch(callback, opts?)` |                          | the differences, one at a time                                  |
