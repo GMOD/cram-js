@@ -118,7 +118,8 @@ const indexedFile = new IndexedCramFile({
 
 In a browser, slices decode on a worker pool by default. Pass
 `useSliceWorkerPool: false` to turn it off, or `numSliceWorkers` to set its size
-([workers.md](docs/workers.md)).
+([workers.md](docs/workers.md)). [optimizations.md](docs/optimizations.md)
+explains where a query spends its time.
 
 ## Script tag
 
@@ -137,6 +138,8 @@ its codec worker from the same directory and decoding in-process without it. The
 - [MIGRATION.md](MIGRATION.md): breaking changes, newest first
 - [docs/dataflow.md](docs/dataflow.md): a query from index to records, with
   links to the design docs and ADRs
+- [docs/optimizations.md](docs/optimizations.md): why the query path looks the
+  way it does, with the measurement behind each choice
 
 ## Academic use
 
