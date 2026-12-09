@@ -135,11 +135,11 @@ its codec worker from the same directory and decoding in-process without it. The
 
 - [docs/api.md](docs/api.md): every option, property and method, including
   walking a record's raw read features
-- [MIGRATION.md](MIGRATION.md): breaking changes, newest first
 - [docs/dataflow.md](docs/dataflow.md): a query from index to records, with
   links to the design docs and ADRs
 - [docs/optimizations.md](docs/optimizations.md): why the query path looks the
   way it does, with the measurement behind each choice
+- [MIGRATION.md](MIGRATION.md): upgrading from old versions
 
 ## Academic use
 
