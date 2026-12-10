@@ -1,3 +1,9 @@
+## [14.7.0](https://github.com/GMOD/cram-js/compare/v14.6.1...v14.7.0) (2026-12-10)
+
+### Bug Fixes
+
+- Hex tags read as strings, and no-reference CRAMs keep their bases without a reference ([893d935](https://github.com/GMOD/cram-js/commit/893d93587c7bf9185fd7f8e720d0400681c2ad40))
+
 ## [14.6.1](https://github.com/GMOD/cram-js/compare/v14.6.0...v14.6.1) (2026-12-10)
 
 ### Bug Fixes
