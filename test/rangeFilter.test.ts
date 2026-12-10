@@ -95,10 +95,11 @@ describe('column range filter matches the record predicate', () => {
     let compared = 0
     for (const seq of seqIds) {
       const all = await cram.getRecordsForRange(seq, 0, Number.MAX_SAFE_INTEGER)
-      for (const [start, end] of [
-        [0, Number.MAX_SAFE_INTEGER] as [number, number],
+      const windows: [number, number][] = [
+        [0, Number.MAX_SAFE_INTEGER],
         ...windowsAround(all, 40),
-      ]) {
+      ]
+      for (const [start, end] of windows) {
         const mine = await cram.getRecordsForRange(seq, start, end)
         const theirs = await viaPredicate(cram, index, seq, start, end)
         expect(mine.map(r => r.uniqueId)).toStrictEqual(

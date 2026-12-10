@@ -97,20 +97,7 @@ async function firstRequest(): Promise<SliceDecodeRequest> {
     fetchReferenceSequence: seqFetch,
     checkSequenceMD5: false,
   })
-  const index = (
-    indexed as unknown as {
-      index: {
-        getEntriesForRange: (
-          s: number,
-          a: number,
-          b: number,
-        ) => Promise<
-          { containerStart: number; sliceStart: number; sliceBytes: number }[]
-        >
-      }
-    }
-  ).index
-  const entries = await index.getEntriesForRange(0, 0, 100_000_000)
+  const entries = await indexed.index.getEntriesForRange(0, 0, 100_000_000)
   const file = new CramFile({
     filehandle: new LocalFile(PATH),
     fetchReferenceSequence: seqFetch,

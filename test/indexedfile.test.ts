@@ -199,17 +199,15 @@ test('duplicate IDs test', async () => {
   })
 
   const features = await cram.getRecordsForRange(0, 163503, 175473)
-  const totalMap = {} as Record<string, string | undefined>
+  const totalMap = new Map<number, string | undefined>()
   let noCollisions = true
   for (const feature of features) {
-    if (
-      totalMap[feature.uniqueId] &&
-      totalMap[feature.uniqueId] !== feature.readName
-    ) {
+    const seen = totalMap.get(feature.uniqueId)
+    if (seen && seen !== feature.readName) {
       noCollisions = false
-      console.error('collision', totalMap[feature.uniqueId], feature.readName)
+      console.error('collision', seen, feature.readName)
     } else {
-      totalMap[feature.uniqueId] = feature.readName
+      totalMap.set(feature.uniqueId, feature.readName)
     }
   }
 

@@ -145,7 +145,7 @@ function bothPaths(features: ReadFeature[], prefixLength: number) {
   ]
 }
 
-test.each([
+const reconstructionCases: [string, ReadFeature[], number][] = [
   ['substitution', [{ code: 'X', data: 0, pos: 3, refPos: 104, sub: 'g' }], 8],
   ['deletion', [{ code: 'D', data: 4, pos: 3, refPos: 104 }], 8],
   ['reference skip', [{ code: 'N', data: 6, pos: 3, refPos: 104 }], 8],
@@ -180,7 +180,9 @@ test.each([
     ],
     12,
   ],
-] as [string, ReadFeature[], number][])(
+]
+
+test.each(reconstructionCases)(
   'the string and byte reconstructions agree: %s',
   (_name, features, prefixLength) => {
     const [viaString, viaBytes] = bothPaths(features, prefixLength)

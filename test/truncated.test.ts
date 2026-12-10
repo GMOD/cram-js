@@ -4,9 +4,11 @@ import ExternalCodec, {
   batchDecodeItf8,
 } from '../src/cramFile/codecs/external.ts'
 import { CramBufferOverrunError } from '../src/errors.ts'
+import { testBlock } from './lib/block.ts'
 
 import type { Cursors } from '../src/cramFile/codecs/_base.ts'
-import type { CramFileBlock } from '../src/cramFile/file.ts'
+
+const coreBlock = testBlock(new Uint8Array(0), 0, 'CORE_DATA')
 
 // Regression test for the latent bug fixed in slice/index.ts (commit
 // alongside this test): the inlined-bind fast path for ExternalCodec byte
@@ -19,10 +21,7 @@ import type { CramFileBlock } from '../src/cramFile/file.ts'
 // invariant the fast path has to preserve.
 test('ExternalCodec byte path throws CramBufferOverrunError past EOF', () => {
   const content = new Uint8Array([0x41, 0x42])
-  const block = {
-    content,
-    contentId: 1,
-  } as unknown as CramFileBlock
+  const block = testBlock(content, 1)
   const blocksByContentId = { 1: block }
 
   const cursor = { bitPosition: 7 as const, bytePosition: 0 }
@@ -36,9 +35,9 @@ test('ExternalCodec byte path throws CramBufferOverrunError past EOF', () => {
 
   const codec = new ExternalCodec({ blockContentId: 1 }, 'byte')
 
-  expect(codec.decode(null as never, blocksByContentId, cursors)).toBe(0x41)
-  expect(codec.decode(null as never, blocksByContentId, cursors)).toBe(0x42)
-  expect(() => codec.decode(null as never, blocksByContentId, cursors)).toThrow(
+  expect(codec.decode(coreBlock, blocksByContentId, cursors)).toBe(0x41)
+  expect(codec.decode(coreBlock, blocksByContentId, cursors)).toBe(0x42)
+  expect(() => codec.decode(coreBlock, blocksByContentId, cursors)).toThrow(
     CramBufferOverrunError,
   )
 })
@@ -50,10 +49,7 @@ test('ExternalCodec byte path throws CramBufferOverrunError past EOF', () => {
 // and then propagated as NaN through start/readLength — silent data
 // corruption instead of a truncation error.
 test('ExternalCodec pre-decoded int path throws CramBufferOverrunError past EOF', () => {
-  const block = {
-    content: new Uint8Array([1, 2]),
-    contentId: 1,
-  } as unknown as CramFileBlock
+  const block = testBlock(new Uint8Array([1, 2]), 1)
   const blocksByContentId = { 1: block }
 
   const cursor = { bitPosition: 7 as const, bytePosition: 0 }
@@ -70,9 +66,9 @@ test('ExternalCodec pre-decoded int path throws CramBufferOverrunError past EOF'
 
   const codec = new ExternalCodec({ blockContentId: 1 }, 'int')
 
-  expect(codec.decode(null as never, blocksByContentId, cursors)).toBe(1)
-  expect(codec.decode(null as never, blocksByContentId, cursors)).toBe(2)
-  expect(() => codec.decode(null as never, blocksByContentId, cursors)).toThrow(
+  expect(codec.decode(coreBlock, blocksByContentId, cursors)).toBe(1)
+  expect(codec.decode(coreBlock, blocksByContentId, cursors)).toBe(2)
+  expect(() => codec.decode(coreBlock, blocksByContentId, cursors)).toThrow(
     CramBufferOverrunError,
   )
 })
@@ -97,10 +93,7 @@ test('batchDecodeItf8 decodes multi-byte ITF8 values without retaining slack', (
 // the truncation.
 test('ExternalCodec int path throws CramBufferOverrunError past EOF when not pre-decoded', () => {
   // 5, then a two-byte value the block cuts off
-  const block = {
-    content: new Uint8Array([0x05, 0x80]),
-    contentId: 1,
-  } as unknown as CramFileBlock
+  const block = testBlock(new Uint8Array([0x05, 0x80]), 1)
   const blocksByContentId = { 1: block }
   const cursorsFor = (): Cursors => {
     const cursor = { bitPosition: 7 as const, bytePosition: 0 }
@@ -113,8 +106,8 @@ test('ExternalCodec int path throws CramBufferOverrunError past EOF when not pre
   const codec = new ExternalCodec({ blockContentId: 1 }, 'int')
 
   const cursors = cursorsFor()
-  expect(codec.decode(null as never, blocksByContentId, cursors)).toBe(5)
-  expect(() => codec.decode(null as never, blocksByContentId, cursors)).toThrow(
+  expect(codec.decode(coreBlock, blocksByContentId, cursors)).toBe(5)
+  expect(() => codec.decode(coreBlock, blocksByContentId, cursors)).toThrow(
     CramBufferOverrunError,
   )
 
@@ -122,10 +115,9 @@ test('ExternalCodec int path throws CramBufferOverrunError past EOF when not pre
   expect(read()).toBe(5)
   expect(read).toThrow(CramBufferOverrunError)
 
-  const empty = { 1: { content: new Uint8Array(0), contentId: 1 } }
   const readEmpty = codec.bindDecoder(
     undefined,
-    empty as unknown as Record<number, CramFileBlock>,
+    { 1: testBlock(new Uint8Array(0), 1) },
     cursorsFor(),
   )
   expect(readEmpty).toThrow(CramBufferOverrunError)

@@ -3,7 +3,7 @@ import { expect, test } from 'vitest'
 import { CraiIndex, IndexedCramFile } from '../src/index.ts'
 
 test('runs without error', async () => {
-  const messages = [] as string[]
+  const messages: string[] = []
   const console = {
     log(msg: string) {
       messages.push(msg)

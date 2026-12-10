@@ -1,6 +1,6 @@
 import type CramContainer from '../../src/cramFile/container/index.ts'
 import type CramFile from '../../src/cramFile/file.ts'
-import type CramRecord from '../../src/cramFile/record.ts'
+import type { CramFileBlock } from '../../src/cramFile/file.ts'
 
 async function dumpSlice(container: CramContainer, sliceOffset: number) {
   const slice = container.getSlice(sliceOffset, 0)
@@ -9,24 +9,32 @@ async function dumpSlice(container: CramContainer, sliceOffset: number) {
   return { header, features }
 }
 
+type SliceDump = Awaited<ReturnType<typeof dumpSlice>>
+
 async function dumpContainerById(file: CramFile, containerId: number) {
   const container = await file.getContainerById(containerId)
   const containerHeader = await container!.getHeader()
-  const returnData: Record<string, unknown> = { containerHeader }
   let blockPosition: number
   let { numBlocks } = containerHeader
   // if this is not the first container, and the container has records in it,
   // there should be a compression header as the next block.
-  if (containerId > 0 && containerHeader.numRecords) {
+  const hasCompressionHeader = containerId > 0 && !!containerHeader.numRecords
+  const compressionScheme = hasCompressionHeader
+    ? await container!.getCompressionScheme()
+    : undefined
+  if (hasCompressionHeader) {
     const compressionHeader = await container!.getCompressionHeaderBlock()
-    const compressionScheme = await container!.getCompressionScheme()
     blockPosition = compressionHeader!._endPosition
-    returnData.compressionScheme = compressionScheme
     numBlocks -= 1
   } else {
     blockPosition = containerHeader._endPosition
   }
-  const data: unknown[] = [containerHeader]
+  const data: (
+    | typeof containerHeader
+    | SliceDump
+    | { samHeader: Awaited<ReturnType<CramFile['getSamHeader']>> }
+    | { block: CramFileBlock }
+  )[] = [containerHeader]
   for (let blockNum = 0; blockNum < numBlocks; blockNum += 1) {
     let block = await file.readBlock(blockPosition)
     if (
@@ -55,39 +63,51 @@ async function dumpContainerById(file: CramFile, containerId: number) {
     blockPosition = block._endPosition
   }
 
-  returnData.data = await Promise.all(data)
-  return returnData
+  return hasCompressionHeader
+    ? { containerHeader, compressionScheme, data }
+    : { containerHeader, data }
 }
 
+type ContainerDump = Awaited<ReturnType<typeof dumpContainerById>>
+
 async function dumpWholeFile(file: CramFile) {
-  // iterate through each container
-  const items: unknown[] = [await file.getDefinition()]
   const containerCount = await file.containerCount()
-  const dumpsP = [...new Array(containerCount).keys()].map((x, i) =>
-    dumpContainerById(file, i),
+  const containerDumps = await Promise.all(
+    [...new Array(containerCount).keys()].map(i => dumpContainerById(file, i)),
   )
-  const containerDumps = await Promise.all(dumpsP)
-  items.push(...containerDumps)
-  return items
+  const dump: [
+    Awaited<ReturnType<CramFile['getDefinition']>>,
+    ...ContainerDump[],
+  ] = [await file.getDefinition(), ...containerDumps]
+  return dump
+}
+
+type FileDump = Awaited<ReturnType<typeof dumpWholeFile>>
+
+function containers(dump: FileDump) {
+  const [, ...rest] = dump
+  return rest
 }
 
 /**
- * The records of one slice of one container in a dump.
- *
- * dumpWholeFile's return is `unknown`, deliberately: it is a debug dump whose
- * shape is whatever the parser produced, and snapshots are what read it. A few
- * tests reach into one known spot instead, so the reach is named once here
- * rather than cast at each of them.
+ * The records of one slice of one container in a dump, counting the file
+ * definition as item 0 and each container's header as item 0 of its data, as
+ * the dump lays them out.
  */
-function sliceRecords(dump: unknown[], container: number, slice: number) {
-  const { data } = dump[container] as { data: { features: CramRecord[] }[] }
-  return data[slice]!.features
+function sliceRecords(dump: FileDump, container: number, slice: number) {
+  const item = containers(dump)[container - 1]?.data[slice]
+  if (item && 'features' in item) {
+    return item.features
+  } else {
+    throw new Error(`no slice at item ${slice} of container ${container}`)
+  }
 }
 
 /** Every record in a dump, in file order. */
-function allRecords(dump: unknown[]) {
-  const containers = dump.slice(1) as { data: { features?: CramRecord[] }[] }[]
-  return containers.flatMap(c => c.data.flatMap(d => d.features ?? []))
+function allRecords(dump: FileDump) {
+  return containers(dump).flatMap(c =>
+    c.data.flatMap(d => ('features' in d ? d.features : [])),
+  )
 }
 
 export { allRecords, dumpWholeFile, sliceRecords }

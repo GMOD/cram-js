@@ -5,9 +5,9 @@ import GammaCodec from '../src/cramFile/codecs/gamma.ts'
 import HuffmanIntCodec from '../src/cramFile/codecs/huffman.ts'
 import SubexpCodec from '../src/cramFile/codecs/subexp.ts'
 import { CramBufferOverrunError } from '../src/index.ts'
+import { testBlock } from './lib/block.ts'
 
 import type { Cursors } from '../src/cramFile/codecs/_base.ts'
-import type { CramFileBlock } from '../src/cramFile/file.ts'
 
 // The bit-reading codecs read the core block by indexing it, and a read past the
 // end is `undefined >> n`, which is 0 — so a truncated core block decodes as a
@@ -19,7 +19,7 @@ import type { CramFileBlock } from '../src/cramFile/file.ts'
 // The external-block equivalent is test/truncated.test.ts.
 
 function harness(bytes: number[]) {
-  const coreBlock = { content: Uint8Array.from(bytes) } as CramFileBlock
+  const coreBlock = testBlock(Uint8Array.from(bytes), 0, 'CORE_DATA')
   const cursors: Cursors = {
     lastAlignmentStart: 0,
     coreBlock: { bitPosition: 7, bytePosition: 0 },

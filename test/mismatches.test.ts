@@ -364,8 +364,8 @@ test('a long-read no_ref file agrees through indels', async () => {
   const counts = { X: 0, I: 0, D: 0 }
   for (const record of await ceRecords('ce#longread.cram', 1_100_000)) {
     for (const m of record.getMismatches()) {
-      const code = String.fromCharCode(m.code) as keyof typeof counts
-      if (code in counts) {
+      const code = String.fromCharCode(m.code)
+      if (code === 'X' || code === 'I' || code === 'D') {
         counts[code] += 1
       }
     }

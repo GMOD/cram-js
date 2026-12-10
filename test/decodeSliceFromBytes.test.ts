@@ -85,14 +85,9 @@ interface SliceEntry {
  * those rather than failing, so the id is discovered.
  */
 async function findSlices(path: string): Promise<SliceEntry[]> {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const index = (openIndexed(path) as any).index
+  const { index } = openIndexed(path)
   for (const seqId of [-1, ...Array(25).keys()]) {
-    const entries = (await index.getEntriesForRange(
-      seqId,
-      -1,
-      100_000_000,
-    )) as SliceEntry[]
+    const entries = await index.getEntriesForRange(seqId, -1, 100_000_000)
     if (entries.length > 0) {
       return entries
     }
