@@ -167,6 +167,43 @@ test('a decode error keeps its class across the boundary', async () => {
   pool.destroy()
 })
 
+test('a malformed slice rejects with its class through the real worker entry', async () => {
+  let entryOnMessage: ((e: { data: HostMessage }) => void) | null = null
+  let worker: EntryWorker | undefined
+  vi.stubGlobal('self', {
+    set onmessage(handler: (e: { data: HostMessage }) => void) {
+      entryOnMessage = handler
+    },
+    postMessage(data: unknown) {
+      worker?.onmessage?.({ data })
+    },
+  })
+  class EntryWorker {
+    onmessage: ((e: { data: unknown }) => void) | null = null
+    onerror: (() => void) | null = null
+    constructor() {
+      // eslint-disable-next-line @typescript-eslint/no-this-alias
+      worker = this
+    }
+    postMessage(data: HostMessage) {
+      entryOnMessage?.({ data })
+    }
+    terminate() {
+      worker = undefined
+    }
+  }
+  vi.stubGlobal('Worker', EntryWorker)
+  await import('../src/worker/sliceWorkerEntry.ts')
+
+  const request = await firstRequest()
+  const pool = await createSliceWorkerPool(1, 'stub://worker')
+  // more records than the slice holds, so the decode overruns its blocks
+  await expect(
+    pool.decodeSlice({ ...request, numRecords: request.numRecords * 10 }),
+  ).rejects.toThrow(CramMalformedError)
+  pool.destroy()
+})
+
 test('a worker that dies hands its slice back undecoded rather than hanging', async () => {
   installStubWorker('die', [])
   const pool = await createSliceWorkerPool(1, 'stub://worker')

@@ -17,7 +17,7 @@
  * slice the decode is off the main thread, which is the part a UI notices.
  */
 import { deserializeSlice } from './cramFile/decodedSlice.ts'
-import { CramMalformedError, CramUnimplementedError } from './errors.ts'
+import { reviveError } from './errors.ts'
 
 import type DecodedSlice from './cramFile/decodedSlice.ts'
 import type { SliceTransfer } from './cramFile/decodedSlice.ts'
@@ -46,26 +46,6 @@ type WorkerMessage =
   | { type: 'initError'; message: string }
   | { type: 'sliceResult'; requestId: number; payload: SliceTransfer }
   | { type: 'error'; requestId: number; name: string; message: string }
-
-/**
- * Rebuild the error the worker threw.
- *
- * A malformed CRAM has to fail the same way whether or not a pool is in use, so
- * the name is carried across and mapped back rather than everything arriving as
- * a bare `Error`. Worth doing because the classes are exported: a consumer can
- * catch by class either side of the boundary.
- */
-function reviveError(name: string, message: string) {
-  if (name === 'CramMalformedError') {
-    return new CramMalformedError(message)
-  }
-  if (name === 'CramUnimplementedError') {
-    return new CramUnimplementedError(message)
-  }
-  const e = new Error(message)
-  e.name = name
-  return e
-}
 
 /**
  * Whether this context can host the pool at all.
