@@ -66,7 +66,7 @@ and `hasDataForReferenceSequence` also accept the numeric reference id; see
 | `decodeTags`    | `true`   | `false` skips decoding auxiliary tags, and `tags` is then empty          |
 | `viewAsPairs`   | `false`  | also fetch the mate of each read whose mate lies outside the range       |
 | `pairAcrossChr` | `false`  | with `viewAsPairs`, also fetch mates on other references                 |
-| `maxInsertSize` | `200000` | with `viewAsPairs`, skip mates farther away than this                    |
+| `maxInsertSize` | `200000` | with `viewAsPairs`, skip mates on the same reference farther than this   |
 
 ### Reference sequence
 
