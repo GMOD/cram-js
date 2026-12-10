@@ -28,3 +28,28 @@ test('pairAcrossChr fetches a mate on another reference whatever its coordinate'
     ).toEqual([0, 1])
   }
 })
+
+// Four pairs, one slice per end, named after Object.prototype members:
+// `samtools view -C --output-fmt-option seqs_per_slice=4 proto_names.sam`
+test('viewAsPairs finds the mates of reads named like Object builtins', async () => {
+  const cram = new IndexedCramFile({
+    cramFilehandle: testDataFile('proto_names.cram'),
+    index: new CraiIndex({
+      filehandle: testDataFile('proto_names.cram.crai'),
+    }),
+    useSliceWorkerPool: false,
+  })
+  const records = await cram.getRecordsForRange(0, 999, 1000, {
+    viewAsPairs: true,
+  })
+  expect(records.map(r => `${r.readName}:${r.start}`).sort()).toEqual([
+    '__proto__:149999',
+    '__proto__:999',
+    'constructor:149999',
+    'constructor:999',
+    'plain:149999',
+    'plain:999',
+    'toString:149999',
+    'toString:999',
+  ])
+})

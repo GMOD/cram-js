@@ -184,15 +184,15 @@ export default class IndexedCramFile<T extends CramRecord = CramRecord> {
 
     let ret: T[] = sliceResults.flat()
     if (viewAsPairs) {
-      const readNameCounts: Record<string, number> = {}
+      const readNameCounts = new Map<string, number>()
       const seenUniqueIds = new Set<number>()
       for (const read of ret) {
         const name = requireReadName(read)
-        readNameCounts[name] = (readNameCounts[name] ?? 0) + 1
+        readNameCounts.set(name, (readNameCounts.get(name) ?? 0) + 1)
         seenUniqueIds.add(read.uniqueId)
       }
       const unmatedReadNames = new Set(
-        Object.keys(readNameCounts).filter(k => readNameCounts[k] === 1),
+        [...readNameCounts].filter(([, count]) => count === 1).map(([k]) => k),
       )
       const matePromises = []
       for (const cramRecord of ret) {
