@@ -18,8 +18,6 @@ export default defineConfig(
       'example/*',
       'htscodecs-wasm/*',
       'esm_*',
-      'src/htscodecs',
-      'src/seek-bzip',
       'coverage',
       'vitest.config.ts',
       // agent worktrees are whole checkouts of this repo living inside it, so

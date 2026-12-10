@@ -15,7 +15,7 @@
 import crc32 from 'crc/calculators/crc32'
 
 import { CramMalformedError, CramUnimplementedError } from '../errors.ts'
-import * as htscodecs from '../htscodecs/index.ts'
+import * as htscodecs from '../htscodecs-wasm.ts'
 import { unzip } from '../unzip.ts'
 import { xzDecompress } from '../xz-decompress/xz-decompress.ts'
 import { parseItem } from './util.ts'
