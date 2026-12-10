@@ -1,3 +1,35 @@
+## [14.6.1](https://github.com/GMOD/cram-js/compare/v14.6.0...v14.6.1) (2026-12-10)
+
+### Bug Fixes
+
+- Keep a worker decode error's class across the pool boundary ([2c077a3](https://github.com/GMOD/cram-js/commit/2c077a3843cdf1c52f4d912cb5cac2b99cc32f45))
+- PairAcrossChr fetches a mate on another reference however far its coordinate ([e185053](https://github.com/GMOD/cram-js/commit/e18505382e98614bf87e96c56fd88b2b579b8efe))
+- Count read names for viewAsPairs in a Map ([2ddb742](https://github.com/GMOD/cram-js/commit/2ddb742a99cec9ac94c8972d054f871c5ea928fc))
+- Report a corrupt lzma block as CramMalformedError ([be1325e](https://github.com/GMOD/cram-js/commit/be1325e2ffcdd6630846d3d564d9b9962fd88902))
+
+### Chores
+
+- Drop an unread validation script and the htscodecs re-export shim ([9f4370b](https://github.com/GMOD/cram-js/commit/9f4370b126f84f715d1578cd0c6479dce000b7f7))
+- Rebuild the inlined slice worker ([c0a1733](https://github.com/GMOD/cram-js/commit/c0a1733e1d1915b3922d73695ea5135e3508bae6))
+
+### Documentation
+
+- Link optimizations.md from the README ([03629cc](https://github.com/GMOD/cram-js/commit/03629ccdfd016547643ee1998487bb874d010298))
+- Link optimizations.md from the README ([e86fcc0](https://github.com/GMOD/cram-js/commit/e86fcc07a5f91b6487a6d87f52c0b9d5ff2e61f2))
+- MaxInsertSize caps only same-reference mates ([6c2c928](https://github.com/GMOD/cram-js/commit/6c2c9287769545fa7138b69423860d6717194d55))
+
+### Refactoring
+
+- Type the compression header and codec factory without casts ([355e821](https://github.com/GMOD/cram-js/commit/355e82124cc2e8ee57b3abad46636a0156a940fc))
+- Drop the casts in the xz wrapper, bit cursors and worker messages ([b1b7acf](https://github.com/GMOD/cram-js/commit/b1b7acf9b18b9ddafa325bbbfbb33ccc166cc46a))
+- Look up read feature codes instead of casting them ([64cbd8e](https://github.com/GMOD/cram-js/commit/64cbd8e1e9ee9a15e1d4e9b85dd7d495f16b30b5))
+- Type grow by overloads instead of casting the constructor ([9efe24c](https://github.com/GMOD/cram-js/commit/9efe24c1a4a9a771d7520cc2b5b60aeb49907a55))
+- Import dataSeriesTypes from its own module ([6c86519](https://github.com/GMOD/cram-js/commit/6c865190533da7946f9aa108fb4eb1696000f33b))
+
+### Tests
+
+- Replace casts with typed fixtures and the public index ([7143054](https://github.com/GMOD/cram-js/commit/714305408e98ce69bf3bd9c59d64214442347dbc))
+
 ## [14.6.0](https://github.com/GMOD/cram-js/compare/v14.5.0...v14.6.0) (2026-11-29)
 
 ### Features
