@@ -1,6 +1,8 @@
 import type { CramEncoding } from '../encoding.ts'
 
-export type DataType = 'int' | 'byte' | 'long' | 'byteArray'
+export type DataType = 'int' | 'byte' | 'byteArray'
+
+export type NumericDataType = Exclude<DataType, 'byteArray'>
 
 /**
  * The data type each core data series decodes to, per CRAMv3 §8.4.
@@ -47,8 +49,20 @@ export type DataSeriesTypes = typeof dataSeriesTypes
 
 export type DataSeriesEncodingKey = keyof DataSeriesTypes
 
-// Partial because a given CRAM file's compression header only includes
-// encodings for the data series it actually uses
-export type DataSeriesEncodingMap = Partial<
-  Record<DataSeriesEncodingKey, CramEncoding>
->
+export function isDataSeriesKey(key: string): key is DataSeriesEncodingKey {
+  return Object.hasOwn(dataSeriesTypes, key)
+}
+
+/** Data series whose codecs yield a Uint8Array rather than a number. */
+export type ByteArraySeries = {
+  [K in DataSeriesEncodingKey]: DataSeriesTypes[K] extends 'byteArray'
+    ? K
+    : never
+}[DataSeriesEncodingKey]
+
+export type NumericSeries = Exclude<DataSeriesEncodingKey, ByteArraySeries>
+
+// keyed by string rather than DataSeriesEncodingKey because a file may also
+// carry series this decoder never reads, such as the v2 TC and TN; a given
+// file's compression header only includes the data series it actually uses
+export type DataSeriesEncodingMap = Record<string, CramEncoding | undefined>

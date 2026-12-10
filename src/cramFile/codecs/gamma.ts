@@ -1,23 +1,15 @@
-import { CramBufferOverrunError, CramUnimplementedError } from '../../errors.ts'
+import { CramBufferOverrunError } from '../../errors.ts'
 import CramCodec from './_base.ts'
 
 import type { GammaEncoding } from '../encoding.ts'
 import type { CramFileBlock } from '../file.ts'
 import type { Cursor, Cursors } from './_base.ts'
+import type { NumericDataType } from './dataSeriesTypes.ts'
 
 export default class GammaCodec extends CramCodec<
-  'int',
+  NumericDataType,
   GammaEncoding['parameters']
 > {
-  constructor(parameters: GammaEncoding['parameters'], dataType: 'int') {
-    super(parameters, dataType)
-    if (this.dataType !== 'int') {
-      throw new CramUnimplementedError(
-        `${this.dataType} decoding not yet implemented by GAMMA codec`,
-      )
-    }
-  }
-
   decode(
     coreDataBlock: CramFileBlock,
     _blocksByContentId: Record<number, CramFileBlock>,

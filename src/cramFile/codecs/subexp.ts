@@ -1,23 +1,15 @@
-import { CramBufferOverrunError, CramUnimplementedError } from '../../errors.ts'
+import { CramBufferOverrunError } from '../../errors.ts'
 import CramCodec from './_base.ts'
 
 import type { SubexpEncoding } from '../encoding.ts'
 import type { CramFileBlock } from '../file.ts'
 import type { Cursor, Cursors } from './_base.ts'
+import type { NumericDataType } from './dataSeriesTypes.ts'
 
 export default class SubexpCodec extends CramCodec<
-  'int',
+  NumericDataType,
   SubexpEncoding['parameters']
 > {
-  constructor(parameters: SubexpEncoding['parameters'], dataType: 'int') {
-    super(parameters, dataType)
-    if (this.dataType !== 'int') {
-      throw new CramUnimplementedError(
-        `${this.dataType} decoding not yet implemented by SUBEXP codec`,
-      )
-    }
-  }
-
   decode(
     coreDataBlock: CramFileBlock,
     _blocksByContentId: Record<number, CramFileBlock>,

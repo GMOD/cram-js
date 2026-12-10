@@ -9,49 +9,51 @@ import SubexpCodec from './subexp.ts'
 
 import type { CramEncoding } from '../encoding.ts'
 import type CramCodec from './_base.ts'
-import type { DataType } from './dataSeriesTypes.ts'
+import type { DataType, NumericDataType } from './dataSeriesTypes.ts'
 
-const codecClasses = {
-  1: ExternalCodec,
-  // 2: GolombCodec,
-  3: HuffmanIntCodec,
-  4: ByteArrayLengthCodec,
-  5: ByteArrayStopCodec,
-  6: BetaCodec,
-  7: SubexpCodec,
-  // 8: GolombRiceCodec,
-  9: GammaCodec,
+function unimplemented(encoding: CramEncoding, dataType: DataType) {
+  return new CramUnimplementedError(
+    `no codec implemented for codec ID ${encoding.codecId} decoding ${dataType}`,
+  )
 }
 
-type CramCodecFactory = <TData extends DataType = DataType>(
-  encodingData: CramEncoding,
-  dataType: TData,
-) => CramCodec<TData>
-
-type CramCodecConstructor = new (
-  parameters: unknown,
+export function instantiateCodec(
+  encoding: CramEncoding,
+  dataType: 'byteArray',
+): CramCodec<'byteArray'>
+export function instantiateCodec(
+  encoding: CramEncoding,
+  dataType: NumericDataType,
+): CramCodec<NumericDataType>
+export function instantiateCodec(
+  encoding: CramEncoding,
   dataType: DataType,
-  factory: CramCodecFactory,
-) => CramCodec
-
-function getCodecClassWithId(id: number): CramCodecConstructor | undefined {
-  return (codecClasses as Record<number, CramCodecConstructor | undefined>)[id]
-}
-
-export function instantiateCodec<TResult extends DataType = DataType>(
-  encodingData: CramEncoding,
-  dataType: DataType,
-): CramCodec<TResult> {
-  const CodecClass = getCodecClassWithId(encodingData.codecId)
-  if (!CodecClass) {
-    throw new CramUnimplementedError(
-      `no codec implemented for codec ID ${encodingData.codecId}`,
-    )
+): CramCodec<'byteArray'> | CramCodec<NumericDataType> {
+  if (dataType === 'byteArray') {
+    if (encoding.codecId === 4) {
+      return new ByteArrayLengthCodec(
+        encoding.parameters,
+        dataType,
+        instantiateCodec,
+      )
+    } else if (encoding.codecId === 5) {
+      return new ByteArrayStopCodec(encoding.parameters, dataType)
+    } else {
+      throw unimplemented(encoding, dataType)
+    }
+  } else if (encoding.codecId === 1) {
+    return new ExternalCodec(encoding.parameters, dataType)
+  } else if (encoding.codecId === 3) {
+    return new HuffmanIntCodec(encoding.parameters, dataType)
+  } else if (encoding.codecId === 6) {
+    return new BetaCodec(encoding.parameters, dataType)
+  } else if (encoding.codecId === 7) {
+    return new SubexpCodec(encoding.parameters, dataType)
+  } else if (encoding.codecId === 9) {
+    return new GammaCodec(encoding.parameters, dataType)
+  } else {
+    throw unimplemented(encoding, dataType)
   }
-
-  return new CodecClass(
-    encodingData.parameters,
-    dataType,
-    instantiateCodec,
-  ) as CramCodec<TResult>
 }
+
+export type CramCodecFactory = typeof instantiateCodec

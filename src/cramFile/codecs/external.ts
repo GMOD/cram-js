@@ -1,8 +1,4 @@
-import {
-  CramBufferOverrunError,
-  CramMalformedError,
-  CramUnimplementedError,
-} from '../../errors.ts'
+import { CramBufferOverrunError, CramMalformedError } from '../../errors.ts'
 import { parseItf8 } from '../util.ts'
 import CramCodec, {
   type Cursor,
@@ -126,11 +122,6 @@ export default class ExternalCodec extends CramCodec<
   ) {
     super(parameters, dataType)
     this.blockContentId = parameters.blockContentId
-    if (this.dataType !== 'int' && this.dataType !== 'byte') {
-      throw new CramUnimplementedError(
-        `${this.dataType} decoding not yet implemented by EXTERNAL codec`,
-      )
-    }
   }
 
   decode(

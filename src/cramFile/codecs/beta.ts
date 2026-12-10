@@ -1,23 +1,15 @@
-import { CramBufferOverrunError, CramUnimplementedError } from '../../errors.ts'
+import { CramBufferOverrunError } from '../../errors.ts'
 import CramCodec from './_base.ts'
 
 import type { BetaEncoding } from '../encoding.ts'
 import type { CramFileBlock } from '../file.ts'
 import type { Cursor, Cursors } from './_base.ts'
+import type { NumericDataType } from './dataSeriesTypes.ts'
 
 export default class BetaCodec extends CramCodec<
-  'int',
+  NumericDataType,
   BetaEncoding['parameters']
 > {
-  constructor(parameters: BetaEncoding['parameters'], dataType: 'int') {
-    super(parameters, dataType)
-    if (this.dataType !== 'int') {
-      throw new CramUnimplementedError(
-        `${this.dataType} decoding not yet implemented by BETA codec`,
-      )
-    }
-  }
-
   decode(
     coreDataBlock: CramFileBlock,
     _blocksByContentId: Record<number, CramFileBlock>,

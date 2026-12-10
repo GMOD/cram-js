@@ -1,14 +1,10 @@
 import CramCodec from './_base.ts'
 
-import type { ByteArrayLengthEncoding, CramEncoding } from '../encoding.ts'
+import type { ByteArrayLengthEncoding } from '../encoding.ts'
 import type { CramFileBlock } from '../file.ts'
 import type { Cursors } from './_base.ts'
-import type { DataType } from './dataSeriesTypes.ts'
-
-type CramCodecFactory = <TData extends DataType = DataType>(
-  encodingData: CramEncoding,
-  dataType: TData,
-) => CramCodec<TData>
+import type { NumericDataType } from './dataSeriesTypes.ts'
+import type { CramCodecFactory } from './index.ts'
 
 // shared zero-length result; every consumer of a byte array only reads it
 const EMPTY = new Uint8Array(0)
@@ -18,8 +14,8 @@ export default class ByteArrayLengthCodec extends CramCodec<
   ByteArrayLengthEncoding['parameters']
 > {
   private instantiateCodec: CramCodecFactory
-  private _lengthCodecCache?: CramCodec<'int'>
-  private _dataCodecCache?: CramCodec<'byte'>
+  private _lengthCodecCache?: CramCodec<NumericDataType>
+  private _dataCodecCache?: CramCodec<NumericDataType>
 
   constructor(
     parameters: ByteArrayLengthEncoding['parameters'],

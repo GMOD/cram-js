@@ -30,22 +30,15 @@ import { TAG_CHAR, TAG_NUMBER } from '../tagColumn.ts'
 import { decodeUtf8, readNullTerminatedStringFromBuffer } from '../util.ts'
 
 import type { Cursors } from '../codecs/_base.ts'
-import type { DataSeriesEncodingKey } from '../codecs/dataSeriesTypes.ts'
-import type { DataSeriesTypes } from '../container/compressionScheme.ts'
+import type {
+  ByteArraySeries,
+  DataSeriesEncodingKey,
+} from '../codecs/dataSeriesTypes.ts'
 import type DecodedSlice from '../decodedSlice.ts'
 import type { QualityColumn } from '../qualityColumn.ts'
 import type ReadFeatureArena from '../readFeatureArena.ts'
 import type TagColumn from '../tagColumn.ts'
 import type { TagValue } from '../tagColumn.ts'
-
-/** Data series whose codecs yield a Uint8Array rather than a number. */
-export type ByteArraySeries = {
-  [K in DataSeriesEncodingKey]: DataSeriesTypes[K] extends 'byteArray'
-    ? K
-    : never
-}[DataSeriesEncodingKey]
-
-export type NumericSeries = Exclude<DataSeriesEncodingKey, ByteArraySeries>
 
 // Each method returns the next decoded value for that data series, advancing
 // the underlying cursor. Built once per slice in slice/index.ts as a fixed-

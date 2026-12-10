@@ -1,4 +1,5 @@
 import { CramMalformedError } from '../../errors.ts'
+import { isDataSeriesKey } from '../codecs/dataSeriesTypes.ts'
 import ExternalCodec, { batchDecodeItf8 } from '../codecs/external.ts'
 import { dataSeriesTypes } from '../container/compressionScheme.ts'
 import {
@@ -12,7 +13,11 @@ import { readNullTerminatedStringFromBuffer } from '../util.ts'
 import { buildRFSchema, parseTagData } from './decodeRecord.ts'
 
 import type { Cursor, Cursors, PreDecodedIntBlock } from '../codecs/_base.ts'
-import type { DataSeriesEncodingKey } from '../codecs/dataSeriesTypes.ts'
+import type {
+  ByteArraySeries,
+  DataSeriesEncodingKey,
+  NumericSeries,
+} from '../codecs/dataSeriesTypes.ts'
 import type CramContainerCompressionScheme from '../container/compressionScheme.ts'
 import type DecodedSlice from '../decodedSlice.ts'
 import type { CramEncoding } from '../encoding.ts'
@@ -21,8 +26,6 @@ import type { TagValue } from '../tagColumn.ts'
 import type {
   BoundDecoders,
   BulkBasesDecoder,
-  ByteArraySeries,
-  NumericSeries,
   SliceDecodeContext,
 } from './decodeRecord.ts'
 
@@ -284,8 +287,10 @@ function preDecodeIntBlocks(
   for (const [ds, enc] of Object.entries(
     compressionScheme.dataSeriesEncoding,
   )) {
-    const dsType = dataSeriesTypes[ds as keyof typeof dataSeriesTypes]
-    collectExternalBlockIds(enc, dsType === 'int')
+    collectExternalBlockIds(
+      enc,
+      isDataSeriesKey(ds) && dataSeriesTypes[ds] === 'int',
+    )
   }
   for (const tagEnc of Object.values(compressionScheme.tagEncoding)) {
     collectExternalBlockIds(tagEnc, false)

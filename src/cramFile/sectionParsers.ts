@@ -2,7 +2,6 @@ import { CramMalformedError, CramUnimplementedError } from '../errors.ts'
 import BufferReader from './bufferReader.ts'
 import { decodeUtf8, readNullTerminatedStringFromBuffer } from './util.ts'
 
-import type { TupleOf } from '../typescript.ts'
 import type { DataSeriesEncodingMap } from './codecs/dataSeriesTypes.ts'
 import type { CramEncoding } from './encoding.ts'
 
@@ -143,13 +142,15 @@ function readTagDictionary(r: BufferReader) {
   return { size, ents: tagSets }
 }
 
-export interface CramPreservationMap {
-  MI?: boolean
-  UI?: boolean
-  PI?: boolean
-  RN?: boolean
-  AP?: boolean
-  RR?: boolean
+const PRESERVATION_FLAGS = ['MI', 'UI', 'PI', 'RN', 'AP', 'RR'] as const
+
+type PreservationFlag = (typeof PRESERVATION_FLAGS)[number]
+
+function isPreservationFlag(key: string): key is PreservationFlag {
+  return PRESERVATION_FLAGS.some(flag => flag === key)
+}
+
+export type CramPreservationMap = Partial<Record<PreservationFlag, boolean>> & {
   SM: [number, number, number, number, number]
   TD: CramTagDictionary
 }
@@ -178,52 +179,31 @@ function cramPreservationMap() {
       const mapSize = r.itf8()
       const mapStart = r.bytePosition
       const mapCount = r.itf8()
-      const ents = []
+      const flags: Partial<Record<PreservationFlag, boolean>> = {}
+      let SM: CramPreservationMap['SM'] | undefined
+      let TD: CramTagDictionary | undefined
       for (let i = 0; i < mapCount; i++) {
         const key = r.ascii(2)
-
-        if (
-          key === 'MI' ||
-          key === 'UI' ||
-          key === 'PI' ||
-          key === 'RN' ||
-          key === 'AP' ||
-          key === 'RR'
-        ) {
-          ents.push({ key, value: r.bool() })
+        if (isPreservationFlag(key)) {
+          flags[key] = r.bool()
         } else if (key === 'SM') {
-          ents.push({
-            key,
-            value: [r.u8(), r.u8(), r.u8(), r.u8(), r.u8()],
-          })
+          SM = [r.u8(), r.u8(), r.u8(), r.u8(), r.u8()]
         } else if (key === 'TD') {
-          ents.push({ key, value: readTagDictionary(r).ents })
+          TD = readTagDictionary(r).ents
         } else {
           throw new CramMalformedError(`unknown preservation map key ${key}`)
         }
       }
       checkMapSize('preservation', mapSize, mapStart, r)
-      return {
-        value: {
-          mapSize,
-          mapCount,
-          ents,
-        },
-        offset: r.bytePosition,
+      if (SM === undefined || TD === undefined) {
+        throw new CramMalformedError(
+          `preservation map is missing its ${SM === undefined ? 'SM' : 'TD'} entry`,
+        )
       }
+      const value: CramPreservationMap = { ...flags, SM, TD }
+      return { value, offset: r.bytePosition }
     },
   }
-}
-
-function formatMap(data: { ents: { key: string; value: unknown }[] }) {
-  const map: Record<string, unknown> = {}
-  for (const { key, value } of data.ents) {
-    if (map[key]) {
-      console.warn(`duplicate key ${key} in map`)
-    }
-    map[key] = value
-  }
-  return map
 }
 
 export interface MappedSliceHeader {
@@ -237,36 +217,7 @@ export interface MappedSliceHeader {
   numContentIds: number
   contentIds: number[]
   refBaseBlockId: number
-  md5?: TupleOf<number, 16>
-}
-
-export interface UnmappedSliceHeader {
-  numRecords: number
-  recordCounter: number
-  numBlocks: number
-  numContentIds: number
-  contentIds: number[]
-  md5?: TupleOf<number, 16>
-}
-
-export function isMappedSliceHeader(
-  header: unknown,
-): header is MappedSliceHeader {
-  return typeof (header as { refSeqId?: unknown }).refSeqId === 'number'
-}
-
-interface Value {
-  codecId: number
-  parametersBytes: number
-  parameters: Record<string, unknown>
-}
-
-function readContentIds(r: BufferReader, numContentIds: number) {
-  const contentIds = []
-  for (let i = 0; i < numContentIds; i++) {
-    contentIds.push(r.itf8())
-  }
-  return contentIds
+  md5: number[]
 }
 
 // assembles a section parser for the mapped slice header, with slight
@@ -288,9 +239,9 @@ function cramMappedSliceHeader(majorVersion: number) {
       const recordCounter = readRecordCounter(r, majorVersion)
       const numBlocks = r.itf8()
       const numContentIds = r.itf8()
-      const contentIds = readContentIds(r, numContentIds)
+      const contentIds = readItf8s(r, numContentIds)
       const refBaseBlockId = r.itf8()
-      const md5 = [...r.bytes(16)] as TupleOf<number, 16>
+      const md5 = [...r.bytes(16)]
 
       return {
         value: {
@@ -319,150 +270,125 @@ function cramMappedSliceHeader(majorVersion: number) {
   }
 }
 
-function cramEncodingSub(r: BufferReader): Value {
+function readItf8s(r: BufferReader, count: number) {
+  const values: number[] = []
+  for (let i = 0; i < count; i++) {
+    values.push(r.itf8())
+  }
+  return values
+}
+
+function cramEncodingSub(r: BufferReader): CramEncoding {
   const codecId = r.itf8()
   const parametersBytes = r.itf8()
 
-  const parameters = {} as Record<string, unknown>
-
   if (codecId === 0) {
-    // NULL
+    return { codecId, parametersBytes, parameters: {} }
   } else if (codecId === 1) {
-    // EXTERNAL
-    parameters.blockContentId = r.itf8()
+    return {
+      codecId,
+      parametersBytes,
+      parameters: { blockContentId: r.itf8() },
+    }
   } else if (codecId === 2) {
-    // GOLUMB
-    parameters.offset = r.itf8()
-    parameters.M = r.itf8()
+    return {
+      codecId,
+      parametersBytes,
+      parameters: { offset: r.itf8(), M: r.itf8() },
+    }
   } else if (codecId === 3) {
-    // HUFFMAN_INT
     const numCodes = r.itf8()
-    const symbols = [] as number[]
-    for (let i = 0; i < numCodes; i++) {
-      symbols.push(r.itf8())
-    }
+    const symbols = readItf8s(r, numCodes)
     const numLengths = r.itf8()
-    const bitLengths = [] as number[]
-    for (let i = 0; i < numLengths; i++) {
-      bitLengths.push(r.itf8())
+    const bitLengths = readItf8s(r, numLengths)
+    return {
+      codecId,
+      parametersBytes,
+      parameters: { numCodes, symbols, numLengths, bitLengths },
     }
-    parameters.numCodes = numCodes
-    parameters.symbols = symbols
-    parameters.numLengths = numLengths
-    parameters.bitLengths = bitLengths
   } else if (codecId === 4) {
-    // BYTE_ARRAY_LEN
-    parameters.lengthsEncoding = cramEncodingSub(r)
-    parameters.valuesEncoding = cramEncodingSub(r)
+    return {
+      codecId,
+      parametersBytes,
+      parameters: {
+        lengthsEncoding: cramEncodingSub(r),
+        valuesEncoding: cramEncodingSub(r),
+      },
+    }
   } else if (codecId === 5) {
-    // BYTE_ARRAY_STOP
-    parameters.stopByte = r.u8()
-    parameters.blockContentId = r.itf8()
+    return {
+      codecId,
+      parametersBytes,
+      parameters: { stopByte: r.u8(), blockContentId: r.itf8() },
+    }
   } else if (codecId === 6) {
-    // BETA
-    parameters.offset = r.itf8()
-    parameters.length = r.itf8()
+    return {
+      codecId,
+      parametersBytes,
+      parameters: { offset: r.itf8(), length: r.itf8() },
+    }
   } else if (codecId === 7) {
-    // SUBEXP
-    parameters.offset = r.itf8()
-    parameters.K = r.itf8()
+    return {
+      codecId,
+      parametersBytes,
+      parameters: { offset: r.itf8(), K: r.itf8() },
+    }
   } else if (codecId === 8) {
-    // GOLOMB_RICE
-    parameters.offset = r.itf8()
-    parameters.log2m = r.itf8()
+    return {
+      codecId,
+      parametersBytes,
+      parameters: { offset: r.itf8(), log2m: r.itf8() },
+    }
   } else if (codecId === 9) {
-    // GAMMA
-    parameters.offset = r.itf8()
+    return { codecId, parametersBytes, parameters: { offset: r.itf8() } }
   } else {
     throw new CramUnimplementedError(`unknown codec id ${codecId}`)
   }
-
-  return {
-    codecId,
-    parametersBytes,
-    parameters,
-  }
 }
 
-function cramDataSeriesEncodingMap() {
-  return {
-    parser: (buffer: Uint8Array, offset: number) => {
-      const r = new BufferReader(buffer, offset)
-      const mapSize = r.itf8()
-      const mapStart = r.bytePosition
-      const mapCount = r.itf8()
-      const ents = []
-      for (let i = 0; i < mapCount; i++) {
-        const key = r.ascii(2)
-        ents.push({ key, value: cramEncodingSub(r) })
-      }
-      checkMapSize('data series encoding', mapSize, mapStart, r)
-      return {
-        value: {
-          mapSize,
-          ents,
-          mapCount,
-        },
-        offset: r.bytePosition,
-      }
-    },
+/**
+ * One of the compression header's encoding maps: a byte size, a count, and
+ * that many key/encoding pairs, each key read by `readKey`.
+ */
+function readEncodingMap(
+  r: BufferReader,
+  name: string,
+  readKey: (r: BufferReader) => string,
+) {
+  const mapSize = r.itf8()
+  const mapStart = r.bytePosition
+  const mapCount = r.itf8()
+  const entries: [string, CramEncoding][] = []
+  for (let i = 0; i < mapCount; i++) {
+    entries.push([readKey(r), cramEncodingSub(r)])
   }
+  checkMapSize(name, mapSize, mapStart, r)
+  return entries
 }
 
-function cramTagEncodingMap() {
-  return {
-    parser: (buffer: Uint8Array, offset: number) => {
-      const r = new BufferReader(buffer, offset)
-      const mapSize = r.itf8()
-      const mapStart = r.bytePosition
-      const mapCount = r.itf8()
-      const ents = []
-      for (let i = 0; i < mapCount; i++) {
-        // the three-character tag id is packed into one itf8
-        const k0 = r.itf8()
-        const key =
-          String.fromCharCode((k0 >> 16) & 0xff) +
-          String.fromCharCode((k0 >> 8) & 0xff) +
-          String.fromCharCode(k0 & 0xff)
-
-        ents.push({ key, value: cramEncodingSub(r) })
-      }
-      checkMapSize('tag encoding', mapSize, mapStart, r)
-      return {
-        value: {
-          mapSize,
-          ents,
-          mapCount,
-        },
-        offset: r.bytePosition,
-      }
-    },
-  }
+/** the three-character tag id packed into one itf8 */
+function readTagKey(r: BufferReader) {
+  const k0 = r.itf8()
+  return String.fromCharCode((k0 >> 16) & 0xff, (k0 >> 8) & 0xff, k0 & 0xff)
 }
 
 function cramCompressionHeader() {
   return {
     parser: (buffer: Uint8Array, offset: number) => {
-      const { value: preservation, offset: newOffset1 } =
+      const { value: preservation, offset: dataSeriesOffset } =
         cramPreservationMap().parser(buffer, offset)
+      const r = new BufferReader(buffer, dataSeriesOffset)
 
-      const { value: dataSeriesEncoding, offset: newOffset2 } =
-        cramDataSeriesEncodingMap().parser(buffer, newOffset1)
-
-      const { value: tagEncoding, offset: newOffset3 } =
-        cramTagEncodingMap().parser(buffer, newOffset2)
+      const dataSeriesEncoding: DataSeriesEncodingMap = Object.fromEntries(
+        readEncodingMap(r, 'data series encoding', r => r.ascii(2)),
+      )
+      const tagEncoding: Record<string, CramEncoding> = Object.fromEntries(
+        readEncodingMap(r, 'tag encoding', readTagKey),
+      )
 
       return {
-        value: {
-          dataSeriesEncoding: formatMap(
-            dataSeriesEncoding,
-          ) as DataSeriesEncodingMap,
-          preservation: formatMap(
-            preservation,
-          ) as unknown as CramPreservationMap,
-          tagEncoding: formatMap(tagEncoding) as Record<string, CramEncoding>,
-        },
-        offset: newOffset3,
+        value: { dataSeriesEncoding, preservation, tagEncoding },
+        offset: r.bytePosition,
       }
     },
   }
@@ -591,8 +517,6 @@ function buildSectionParsers(majorVersion: number) {
     cramFileDefinition: cramFileDefinition(),
     cramBlockHeader: cramBlockHeader(),
     cramBlockCrc32: cramBlockCrc32(),
-    cramDataSeriesEncodingMap: cramDataSeriesEncodingMap(),
-    cramTagEncodingMap: cramTagEncodingMap(),
     cramCompressionHeader: cramCompressionHeader(),
     cramMappedSliceHeader: cramMappedSliceHeader(majorVersion),
     cramContainerHeader1: cramContainerHeader1(majorVersion),

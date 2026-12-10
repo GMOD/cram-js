@@ -4,9 +4,12 @@ import { instantiateCodec } from '../codecs/index.ts'
 
 import type CramCodec from '../codecs/_base.ts'
 import type {
+  ByteArraySeries,
   DataSeriesEncodingKey,
   DataSeriesEncodingMap,
   DataSeriesTypes,
+  NumericDataType,
+  NumericSeries,
 } from '../codecs/dataSeriesTypes.ts'
 import type { CramEncoding } from '../encoding.ts'
 import type {
@@ -55,9 +58,12 @@ function substitutionCodes(matrix: string[][]) {
   return codes
 }
 
-type DataSeriesCache = {
-  [K in DataSeriesEncodingKey]?: CramCodec<DataSeriesTypes[K]>
-}
+type DataSeriesCache = Partial<
+  Record<
+    DataSeriesEncodingKey,
+    CramCodec<'byteArray'> | CramCodec<NumericDataType>
+  >
+>
 
 export default class CramContainerCompressionScheme {
   public readNamesIncluded: boolean
@@ -107,34 +113,36 @@ export default class CramContainerCompressionScheme {
     return this.tagCodecCache[tagName]
   }
 
-  getCodecForDataSeries<TDataSeries extends DataSeriesEncodingKey>(
-    dataSeriesName: TDataSeries,
-  ): CramCodec<DataSeriesTypes[TDataSeries]> | undefined {
-    let r: CramCodec<DataSeriesTypes[TDataSeries]> | undefined =
-      this.dataSeriesCodecCache[dataSeriesName]
-    if (r === undefined) {
+  getCodecForDataSeries(
+    dataSeriesName: ByteArraySeries,
+  ): CramCodec<'byteArray'> | undefined
+  getCodecForDataSeries(
+    dataSeriesName: NumericSeries,
+  ): CramCodec<NumericDataType> | undefined
+  getCodecForDataSeries(
+    dataSeriesName: DataSeriesEncodingKey,
+  ): CramCodec<'byteArray'> | CramCodec<NumericDataType> | undefined
+  getCodecForDataSeries(dataSeriesName: DataSeriesEncodingKey) {
+    let codec = this.dataSeriesCodecCache[dataSeriesName]
+    if (codec === undefined) {
       const encodingData = this.dataSeriesEncoding[dataSeriesName]
       if (encodingData) {
-        r = instantiateCodec(encodingData, dataSeriesTypes[dataSeriesName])
-        // TS can't unify the per-key cache value type with the generic
-        // TDataSeries — store via an untyped slot.
-        this.dataSeriesCodecCache[dataSeriesName] =
-          r as DataSeriesCache[TDataSeries]
+        const dataType = dataSeriesTypes[dataSeriesName]
+        codec =
+          dataType === 'byteArray'
+            ? instantiateCodec(encodingData, dataType)
+            : instantiateCodec(encodingData, dataType)
+        this.dataSeriesCodecCache[dataSeriesName] = codec
       }
     }
-    return r
+    return codec
   }
 
   // Used implicitly by snapshot tests to keep the codec caches (which contain
   // class instances and are noisy/non-stable) out of the serialized form.
   toJSON() {
-    const data: Record<string, unknown> = {}
-    Object.keys(this).forEach(k => {
-      if (k.endsWith('Cache')) {
-        return
-      }
-      data[k] = (this as Record<string, unknown>)[k]
-    })
-    return data
+    return Object.fromEntries(
+      Object.entries(this).filter(([k]) => !k.endsWith('Cache')),
+    )
   }
 }

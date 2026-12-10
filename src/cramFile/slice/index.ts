@@ -12,7 +12,7 @@ import {
 import { type CramFileBlock } from '../file.ts'
 import { memoizeAsync } from '../memoize.ts'
 import { defaultDecodeOptions, resolveSubstitutions } from '../record.ts'
-import { getSectionParsers, isMappedSliceHeader } from '../sectionParsers.ts'
+import { getSectionParsers } from '../sectionParsers.ts'
 import { decodeUtf8, parseItem, sequenceMD5 } from '../util.ts'
 import { decodeSliceFromBytes } from './decodeSliceFromBytes.ts'
 
@@ -22,16 +22,13 @@ import type DecodedSlice from '../decodedSlice.ts'
 import type CramFile from '../file.ts'
 import type CramRecord from '../record.ts'
 import type { DecodeOptions, RefRegion } from '../record.ts'
-import type {
-  MappedSliceHeader,
-  UnmappedSliceHeader,
-} from '../sectionParsers.ts'
+import type { MappedSliceHeader } from '../sectionParsers.ts'
 import type { SliceDecodeRequest } from './decodeSliceFromBytes.ts'
 
 export { associateIntraSliceMates } from './mateAssociation.ts'
 
 export type SliceHeader = CramFileBlock & {
-  parsedContent: MappedSliceHeader | UnmappedSliceHeader
+  parsedContent: MappedSliceHeader
 }
 
 /** the slice's bytes, header block first, and where in the file they start */
@@ -216,12 +213,9 @@ export default class CramSlice<T extends CramRecord = CramRecord> {
   async getReferenceRegion(
     opts?: ReadOpts,
   ): Promise<(KnownRegion & { span: number }) | undefined> {
-    const sliceHeader = (await this.getHeader(opts)).parsedContent
-    if (!isMappedSliceHeader(sliceHeader)) {
-      throw new CramMalformedError('slice header not mapped')
-    }
-
-    const { refSeqId, refSeqStart, refSeqSpan, refBaseBlockId } = sliceHeader
+    const { refSeqId, refSeqStart, refSeqSpan, refBaseBlockId } = (
+      await this.getHeader(opts)
+    ).parsedContent
     if (refSeqId < 0) {
       return undefined
     }
@@ -291,7 +285,7 @@ export default class CramSlice<T extends CramRecord = CramRecord> {
    */
   private checkReferenceMd5(header: MappedSliceHeader, region: RefRegion) {
     const md5Bytes = header.md5
-    if (!md5Bytes?.some(byte => byte !== 0)) {
+    if (!md5Bytes.some(byte => byte !== 0)) {
       return
     }
     const seqMd5 = sequenceMD5(region.seq)
@@ -326,7 +320,7 @@ export default class CramSlice<T extends CramRecord = CramRecord> {
     const checkMd5 =
       this.file.options.checkSequenceMD5 &&
       header.refSeqId >= 0 &&
-      !!header.md5?.some(byte => byte !== 0)
+      header.md5.some(byte => byte !== 0)
     if (embedded || checkMd5) {
       const region = await this.getReferenceRegion(opts)
       if (region && checkMd5) {
@@ -570,9 +564,6 @@ export default class CramSlice<T extends CramRecord = CramRecord> {
     }
     const sliceHeader = await this.getHeader(opts)
     const header = sliceHeader.parsedContent
-    if (!isMappedSliceHeader(header)) {
-      throw new CramMalformedError('slice header not mapped')
-    }
     const { bytes, filePosition } = await this.getBytes(opts)
     const blocksFilePosition = sliceHeader._endPosition
 
@@ -620,9 +611,6 @@ export default class CramSlice<T extends CramRecord = CramRecord> {
         : undefined
     const sliceHeader = await this.getHeader(opts)
     const header = sliceHeader.parsedContent
-    if (!isMappedSliceHeader(header)) {
-      throw new CramMalformedError('slice header not mapped')
-    }
 
     // its rejection is observed after the decode; this handler only keeps the
     // runtime from reporting it as unhandled in the meantime

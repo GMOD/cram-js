@@ -76,11 +76,6 @@ export default class HuffmanIntCodec extends CramCodec<
     dataType: 'byte' | 'int',
   ) {
     super(parameters, dataType)
-    if (this.dataType !== 'byte' && this.dataType !== 'int') {
-      throw new TypeError(
-        `${this.dataType} decoding not yet implemented by HUFFMAN_INT codec`,
-      )
-    }
 
     const { numCodes, symbols, bitLengths } = this.parameters
     const codes = new Array<{ symbol: number; bitLength: number }>(numCodes)
