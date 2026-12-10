@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest'
 
+import { CramMalformedError } from '../src/errors.ts'
 import { xzDecompress } from '../src/xz-decompress/xz-decompress.ts'
 
 // `printf 'hello cram lzma test\n' | xz -c`, as hex — a whole xz stream in 58
@@ -33,4 +34,13 @@ test('a failed instantiation is not cached, so the next call retries', async () 
 
 test('decompresses an xz stream', async () => {
   expect(new TextDecoder().decode(await xzDecompress(stream))).toBe(text)
+})
+
+test('a corrupt or truncated stream rejects as malformed', async () => {
+  await expect(xzDecompress(new Uint8Array([1, 2, 3]))).rejects.toThrow(
+    CramMalformedError,
+  )
+  await expect(xzDecompress(stream.subarray(0, 40))).rejects.toThrow(
+    CramMalformedError,
+  )
 })

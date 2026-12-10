@@ -9,6 +9,7 @@
  */
 
 import { memoizeAsync } from '../cramFile/memoize.ts'
+import { CramMalformedError } from '../errors.ts'
 import { xzdecompressWasm as wasmBase64 } from './wasm.ts'
 
 const XZ_OK = 0
@@ -83,7 +84,9 @@ class XzContext {
     const result = this.exports.get_next_output(this.ptr)
     this._refresh()
     if (result !== XZ_OK && result !== XZ_STREAM_END) {
-      throw new Error(`get_next_output failed with error code ${result}`)
+      throw new CramMalformedError(
+        `xz get_next_output failed with error code ${result}`,
+      )
     }
     const outChunk = this.mem8!.slice(
       this.outStart,
@@ -143,7 +146,9 @@ export async function xzDecompress(input: Uint8Array): Promise<Uint8Array> {
           eofSignaled = true
         } else {
           // Stuck in a loop - WASM needs more input but we're at EOF
-          throw new Error('XZ decompression error: unexpected end of input')
+          throw new CramMalformedError(
+            'XZ decompression error: unexpected end of input',
+          )
         }
       }
 
