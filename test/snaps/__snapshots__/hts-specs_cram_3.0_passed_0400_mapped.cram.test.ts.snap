@@ -539,7 +539,7 @@ exports[`can dump the whole hts-specs/cram/3.0/passed/0400_mapped.cram without e
               34,
               34,
             ],
-            "readBases": undefined,
+            "readBases": "ATTTTTCGGGTTTTTTGAAATGAATATCGTAGCTACAGAAACGGTTGTGCACTCATCTGAAAGTTTGTTTTTCTTGTTTTCTTGCACTTTGTGCAGAATT",
             "readFeatures": [
               {
                 "code": "b",

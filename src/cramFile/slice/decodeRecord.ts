@@ -122,7 +122,7 @@ function parseTagValueArray(buffer: Uint8Array) {
 }
 
 export function parseTagData(tagType: string, buffer: Uint8Array) {
-  if (tagType === 'Z') {
+  if (tagType === 'Z' || tagType === 'H') {
     return readNullTerminatedStringFromBuffer(buffer)
   }
   if (tagType === 'A') {
@@ -136,12 +136,6 @@ export function parseTagData(tagType: string, buffer: Uint8Array) {
   }
   if (tagType === 'B') {
     return parseTagValueArray(buffer)
-  }
-  if (tagType === 'H') {
-    return Number.parseInt(
-      readNullTerminatedStringFromBuffer(buffer).replace(/^0x/, ''),
-      16,
-    )
   }
   if (tagType === 'I') {
     return readUint32LE(buffer, 0)

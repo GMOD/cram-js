@@ -472,7 +472,12 @@ export default class CramSlice<T extends CramRecord = CramRecord> {
     ) {
       return
     }
-    if (!fetchReferenceSequence && !known) {
+    const compressionScheme = await this.getCompressionScheme(opts)
+    if (
+      !fetchReferenceSequence &&
+      !known &&
+      compressionScheme.referenceRequired
+    ) {
       return
     }
     const singleRefId = header.refSeqId >= 0 ? header.refSeqId : undefined
@@ -503,7 +508,6 @@ export default class CramSlice<T extends CramRecord = CramRecord> {
       }
     }
 
-    const compressionScheme = await this.getCompressionScheme(opts)
     const resolved = new Map<number, RefRegion>()
     await Promise.all(
       [...spans].map(async ([seqId, span]) => {
@@ -517,7 +521,15 @@ export default class CramSlice<T extends CramRecord = CramRecord> {
           (known?.seqId === seqId
             ? await this.coverWith(known, span.start, span.end, opts)
             : undefined) ??
-          (await this.fetchReference(seqId, span.start, span.end, opts))
+          (await this.fetchReference(seqId, span.start, span.end, opts)) ??
+          (compressionScheme.referenceRequired
+            ? undefined
+            : {
+                seqId,
+                start: span.start,
+                end: span.end,
+                seq: 'N'.repeat(span.end - span.start),
+              })
         if (region) {
           resolved.set(seqId, region)
         }

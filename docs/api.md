@@ -90,8 +90,8 @@ Without the callback:
   difference, but no bases, and the mismatch methods give each substitution the
   base `N`.
 - A file written with `embed_ref=1` decodes fully.
-- A file written with `no_ref` stores bases verbatim, so without a reference the
-  library finds no substitutions in its reads.
+- A file written with `no_ref` decodes fully too: it stores every base, and
+  reads against `N` wherever the callback has no sequence.
 
 ### Reference ids
 

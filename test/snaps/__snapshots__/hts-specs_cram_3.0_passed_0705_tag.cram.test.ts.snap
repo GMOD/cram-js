@@ -490,7 +490,7 @@ exports[`can dump the whole hts-specs/cram/3.0/passed/0705_tag.cram without erro
             "sequenceId": 0,
             "start": 999,
             "tags": {
-              "H0": 8.822154714003822e+23,
+              "H0": "0000BAD0FF1CE4C0FFEE0000",
             },
             "templateLength": 300,
             "uniqueId": 506,
@@ -611,8 +611,8 @@ exports[`can dump the whole hts-specs/cram/3.0/passed/0705_tag.cram without erro
             "sequenceId": 0,
             "start": 1199,
             "tags": {
-              "H0": NaN,
-              "H1": NaN,
+              "H0": "",
+              "H1": "",
               "ZZ": "empty",
             },
             "templateLength": -300,

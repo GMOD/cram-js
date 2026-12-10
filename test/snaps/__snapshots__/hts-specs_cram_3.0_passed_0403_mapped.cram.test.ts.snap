@@ -520,7 +520,7 @@ exports[`can dump the whole hts-specs/cram/3.0/passed/0403_mapped.cram without e
               34,
               34,
             ],
-            "readBases": undefined,
+            "readBases": "ATTTTTCGGGTTTTTTGAAATGAATATCGTAGCTACAGAAACGGTTGTGCACTCATCTGAAAGTTTGTTTTTCTTGTTTTCTTGCACTTTGTGCAGAATT",
             "readFeatures": [
               {
                 "code": "b",
@@ -647,7 +647,7 @@ exports[`can dump the whole hts-specs/cram/3.0/passed/0403_mapped.cram without e
               34,
               34,
             ],
-            "readBases": undefined,
+            "readBases": "TTTTTTTAGAAAAATTATTTTTAAGAATTTTTCATTTTAGGAATATTGTTATTTCAGAAAATAGCTAAATGTGATTTCTGTAATTTTGCCTGCCAAATTC",
             "readFeatures": [
               {
                 "code": "b",
