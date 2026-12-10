@@ -200,8 +200,9 @@ export default class IndexedCramFile<T extends CramRecord = CramRecord> {
         if (
           unmatedReadNames.has(name) &&
           cramRecord.hasNextPosition() &&
-          (cramRecord.nextSequenceId === seq || pairAcrossChr) &&
-          Math.abs(cramRecord.start - cramRecord.nextStart) < maxInsertSize
+          (cramRecord.nextSequenceId === seq
+            ? Math.abs(cramRecord.start - cramRecord.nextStart) < maxInsertSize
+            : pairAcrossChr)
         ) {
           matePromises.push(
             this.index.getEntriesForRange(
