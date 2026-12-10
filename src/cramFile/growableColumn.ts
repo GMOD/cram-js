@@ -9,19 +9,20 @@
  * the slack is handed back at the end of it. See each column's `trim`.
  */
 
-/** the typed arrays the columns are made of */
-type Column = Uint8Array | Uint16Array | Int32Array
-
-/**
- * A copy of `column` holding `capacity` elements, of the same type.
- *
- * Constructed through `column.constructor` rather than by naming the type, so
- * one function serves all three — including the `ArrayBuffer` variance each
- * column declares, which the generic carries through where a union return type
- * would flatten it.
- */
-export function grow<T extends Column>(column: T, capacity: number): T {
-  const out = new (column.constructor as new (length: number) => T)(capacity)
+/** A copy of `column` holding `capacity` elements, of the same type. */
+export function grow(column: Uint8Array, capacity: number): Uint8Array
+export function grow(column: Uint16Array, capacity: number): Uint16Array
+export function grow(column: Int32Array, capacity: number): Int32Array
+export function grow(
+  column: Uint8Array | Uint16Array | Int32Array,
+  capacity: number,
+): Uint8Array | Uint16Array | Int32Array {
+  const out =
+    column instanceof Uint8Array
+      ? new Uint8Array(capacity)
+      : column instanceof Uint16Array
+        ? new Uint16Array(capacity)
+        : new Int32Array(capacity)
   out.set(column)
   return out
 }
