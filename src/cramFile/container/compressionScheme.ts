@@ -7,7 +7,6 @@ import type {
   ByteArraySeries,
   DataSeriesEncodingKey,
   DataSeriesEncodingMap,
-  DataSeriesTypes,
   NumericDataType,
   NumericSeries,
 } from '../codecs/dataSeriesTypes.ts'
@@ -16,12 +15,6 @@ import type {
   CramCompressionHeader,
   CramTagDictionary,
 } from '../sectionParsers.ts'
-
-// the data series table lives with the key union it defines, in
-// codecs/dataSeriesTypes.ts; re-exported here for the call sites that have
-// always reached for it through the compression scheme
-export { dataSeriesTypes }
-export type { DataSeriesTypes }
 
 // For each reference base index 0..4 (A,C,G,T,N), the three other bases plus N
 // (or T for ref=N), in the order they're packed into the 2-bit substitution code

@@ -1,7 +1,6 @@
 import { CramMalformedError } from '../../errors.ts'
-import { isDataSeriesKey } from '../codecs/dataSeriesTypes.ts'
+import { dataSeriesTypes, isDataSeriesKey } from '../codecs/dataSeriesTypes.ts'
 import ExternalCodec, { batchDecodeItf8 } from '../codecs/external.ts'
-import { dataSeriesTypes } from '../container/compressionScheme.ts'
 import {
   externalQualityColumn,
   growableQualityColumn,
