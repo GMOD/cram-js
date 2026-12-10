@@ -12,7 +12,7 @@
  * It stops before the reference: the slice comes back undecorated, and
  * `CramSlice` applies the reference on the main thread either way.
  */
-import { CramMalformedError } from '../../errors.ts'
+import { CramBufferOverrunError, CramMalformedError } from '../../errors.ts'
 import CramContainerCompressionScheme from '../container/compressionScheme.ts'
 import DecodedSlice from '../decodedSlice.ts'
 import { parseBlockFromBuffer } from '../parseBlock.ts'
@@ -231,12 +231,11 @@ export async function decodeSliceFromBytes(
     try {
       decodeRecord(ctx, i, uniqueIdBase + i, slice)
     } catch (e) {
-      const err = e as { code?: string; message?: string }
-      throw err.code === 'CRAM_BUFFER_OVERRUN'
+      throw e instanceof CramBufferOverrunError
         ? new CramMalformedError(
             `Failed to decode all records in slice. Decoded ${i} of ${numRecords} expected records. ` +
               `Buffer overrun suggests either: (1) file is truncated/corrupted, (2) compression scheme is incorrect, ` +
-              `or (3) there's a bug in the decoder. Original error: ${err.message}`,
+              `or (3) there's a bug in the decoder. Original error: ${e.message}`,
           )
         : e
     }

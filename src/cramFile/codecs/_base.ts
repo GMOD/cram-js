@@ -9,7 +9,8 @@ export interface DataTypeMapping {
 }
 
 export interface Cursor {
-  bitPosition: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7
+  /** 7 down to 0, the next bit to read within the byte at `bytePosition` */
+  bitPosition: number
   bytePosition: number
 }
 

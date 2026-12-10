@@ -80,7 +80,7 @@ function decodeSubexpInline(
   }
 
   cursor.bytePosition = bytePosition
-  cursor.bitPosition = bitPosition as Cursor['bitPosition']
+  cursor.bitPosition = bitPosition
 
   const n = numLeadingOnes === 0 ? bits : (1 << b) | bits
   return n - offset

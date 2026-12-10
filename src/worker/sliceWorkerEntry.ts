@@ -53,12 +53,11 @@ async function handle(msg: HostMessage) {
     // Error objects do not survive postMessage with their class intact, so the
     // name is sent alongside the message and the host rebuilds the right error.
     // A malformed CRAM must fail the same way whether or not a pool is in use.
-    const err = e as { name?: string; message?: string }
     self.postMessage({
       type: 'error',
       requestId,
-      name: err.name ?? 'Error',
-      message: err.message ?? String(e),
+      name: e instanceof Error ? e.name : 'Error',
+      message: e instanceof Error ? e.message : String(e),
     })
   }
 }

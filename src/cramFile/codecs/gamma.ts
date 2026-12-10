@@ -82,7 +82,7 @@ function decodeGammaInline(
 
   // Update cursor
   cursor.bytePosition = bytePosition
-  cursor.bitPosition = bitPosition as Cursor['bitPosition']
+  cursor.bitPosition = bitPosition
 
   const value = readBits | (1 << (length - 1))
   return value - offset

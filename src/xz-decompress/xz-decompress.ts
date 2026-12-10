@@ -14,16 +14,43 @@ import { xzdecompressWasm as wasmBase64 } from './wasm.ts'
 const XZ_OK = 0
 const XZ_STREAM_END = 1
 
-interface WasmExports {
-  memory: WebAssembly.Memory
-  create_context(): number
-  destroy_context(ptr: number): void
-  supply_input(ptr: number, length: number): void
-  get_next_output(ptr: number): number
+type WasmFunction = (...args: number[]) => number
+
+function isWasmFunction(
+  value: WebAssembly.ExportValue | undefined,
+): value is WasmFunction {
+  return typeof value === 'function'
+}
+
+function wasmExports({ exports }: WebAssembly.Instance) {
+  const {
+    memory,
+    create_context,
+    destroy_context,
+    supply_input,
+    get_next_output,
+  } = exports
+  if (
+    memory instanceof WebAssembly.Memory &&
+    isWasmFunction(create_context) &&
+    isWasmFunction(destroy_context) &&
+    isWasmFunction(supply_input) &&
+    isWasmFunction(get_next_output)
+  ) {
+    return {
+      memory,
+      create_context,
+      destroy_context,
+      supply_input,
+      get_next_output,
+    }
+  } else {
+    throw new Error('xz wasm module lacks an expected export')
+  }
 }
 
 class XzContext {
-  exports: WasmExports
+  exports: ReturnType<typeof wasmExports>
   memory: WebAssembly.Memory
   ptr: number
   bufSize: number
@@ -33,7 +60,7 @@ class XzContext {
   mem32?: Uint32Array
 
   constructor(moduleInstance: WebAssembly.Instance) {
-    this.exports = moduleInstance.exports as unknown as WasmExports
+    this.exports = wasmExports(moduleInstance)
     this.memory = this.exports.memory
     this.ptr = this.exports.create_context()
     this._refresh()

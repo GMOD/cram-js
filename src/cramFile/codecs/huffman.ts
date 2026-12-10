@@ -34,7 +34,7 @@ function getBitsInline(
       bitPosition = 7
     }
     cursor.bytePosition = bytePosition
-    cursor.bitPosition = bitPosition as Cursor['bitPosition']
+    cursor.bitPosition = bitPosition
     return val
   }
 

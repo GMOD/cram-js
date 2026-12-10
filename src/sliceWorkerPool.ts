@@ -135,8 +135,8 @@ class ManagedWorker {
         ),
       )
     }, WORKER_STARTUP_TIMEOUT_MS)
-    this.worker.onmessage = e => {
-      this.handleMessage(e.data as WorkerMessage)
+    this.worker.onmessage = (e: MessageEvent<WorkerMessage>) => {
+      this.handleMessage(e.data)
     }
     // A worker that dies outright reports no requestId, so every slice waiting
     // on it has to be released rather than left hanging. Two cases reach here:
