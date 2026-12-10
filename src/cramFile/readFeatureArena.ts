@@ -1,3 +1,4 @@
+import { CramMalformedError } from '../errors.ts'
 import { grow, nextCapacity } from './growableColumn.ts'
 import { decodeUtf8 } from './util.ts'
 
@@ -20,6 +21,21 @@ export const RF_SUBST = 0x58 // 'X' base substitution
 export const RF_BASES = 0x62 // 'b' verbatim stretch of bases
 export const RF_INSERT_BASE = 0x69 // 'i' single-base insertion
 export const RF_QUALS = 0x71 // 'q' stretch of quality scores
+
+/** indexed by char code: each {@link ReadFeature} code in `codes` */
+function byCharCode<T extends string>(codes: readonly T[]) {
+  const table: (T | undefined)[] = []
+  for (const code of codes) {
+    table[code.charCodeAt(0)] = code
+  }
+  return table
+}
+
+/** the codes whose feature carries a sequence string */
+const STRING_FEATURE_CODES = byCharCode(['I', 'S', 'b', 'i'])
+
+/** the codes whose feature carries one number */
+const NUMBER_FEATURE_CODES = byCharCode(['D', 'N', 'H', 'P', 'Q'])
 
 /**
  * 1 for the feature codes whose `refPos` describes where the feature sits in the
@@ -417,24 +433,22 @@ export default class ReadFeatureArena {
         data: Array.from(this.payloadBytesAt(index)),
       }
     }
-    if (
-      code === RF_INSERTION ||
-      code === RF_SOFT_CLIP ||
-      code === RF_BASES ||
-      code === RF_INSERT_BASE
-    ) {
+    const stringCode = STRING_FEATURE_CODES[code]
+    if (stringCode) {
       return {
-        code: String.fromCharCode(code) as 'I' | 'S' | 'b' | 'i',
+        code: stringCode,
         pos,
         refPos,
         data: this.payloadStringAt(index),
       }
     }
-    return {
-      code: String.fromCharCode(code) as 'D' | 'N' | 'H' | 'P' | 'Q',
-      pos,
-      refPos,
-      data: this.num[index]!,
+    const numberCode = NUMBER_FEATURE_CODES[code]
+    if (numberCode) {
+      return { code: numberCode, pos, refPos, data: this.num[index]! }
+    } else {
+      throw new CramMalformedError(
+        `unknown read feature code ${String.fromCharCode(code)}`,
+      )
     }
   }
 
