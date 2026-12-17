@@ -12,7 +12,7 @@ Read CRAM files in node or the browser.
 - Golomb and Golomb-Rice, which only v2 files use, are not implemented.
 
 ```bash
-npm install @gmod/cram @gmod/range-cache-filehandle
+npm install @gmod/cram @gmod/range-cache-filehandle @gmod/indexedfasta
 ```
 
 ## Quick start

@@ -254,9 +254,9 @@ export default class IndexedCramFile<T extends CramRecord = CramRecord> {
     decodeOptions?: DecodeOptions & BaseOpts,
     /**
      * Containers already built for the query this call belongs to, so that
-     * slices sharing a container share its header reads. Must be scoped to one
-     * query — see where `getRecordsForRange` creates it. Omitting it is
-     * correct, just one container's worth of re-reading per slice.
+     * slices sharing a container share its header reads. Nothing evicts from
+     * the map, so drop it with the query. Omitting it is correct, just one
+     * container's worth of re-reading per slice.
      */
     containers?: Map<number, CramContainer<T>>,
   ) {
