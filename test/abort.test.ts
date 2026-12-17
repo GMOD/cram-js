@@ -219,11 +219,14 @@ test('a pan does not make the new view re-decode the slices it shares', async ()
 // a query's slices, so the slice that starts the read may be one no other query
 // wants, while a slice waiting on the same read is shared with a live query.
 test.each([
-  { read: 'container header', stages: 0 },
-  { read: 'compression header', stages: 2 },
+  { during: 'the container header read', stages: 0, abortedReads: 0 },
+  // each slice reads its own bytes, so the one only the cancelled query wants
+  // is the one read to stop
+  { during: 'the slice reads', stages: 1, abortedReads: 1 },
+  { during: 'the compression header read', stages: 2, abortedReads: 0 },
 ])(
-  'aborting the slice that started the $read read leaves its siblings decoding',
-  async ({ stages }) => {
+  'aborting a query during $during leaves the slice a live query wants decoding',
+  async ({ stages, abortedReads }) => {
     // one container of two slices: the first covers [0, 1), the second [0, 10)
     const name = 'c1#noseq.tmp.cram'
     const open = (file: GenericFilehandle) =>
@@ -263,13 +266,39 @@ test.each([
       expected.map(r => r.uniqueId),
     )
     expect(expected.length).toBeGreaterThan(0)
-    // the parked read was kept for the live slice, not cancelled and reissued
-    expect(file.abortedReads).toBe(0)
+    // a read the live slice waits on was kept, not cancelled and reissued
+    expect(file.abortedReads).toBe(abortedReads)
     expect([...readsByPosition(file.reads).values()].every(n => n === 1)).toBe(
       true,
     )
   },
 )
+
+test('a slice reaching a container read every waiter has abandoned starts it afresh', async () => {
+  const file = new GatedFile(testDataFile(CRAM))
+  const cram = openCram(file)
+  await warmUp(cram, file)
+  const [entry] = await cram.index.getEntriesForRange(...REGION)
+  const container = cram.cram.getContainerAtPosition(entry!.containerStart)
+
+  const abandoned = new AbortController()
+  file.hold()
+  const first = container.getCompressionScheme({ signal: abandoned.signal })
+  const firstRejected = expect(first).rejects.toThrow(/abort/i)
+  await file.waitForReads(1)
+
+  // asked for in the same turn as the abort, before the abandoned read has
+  // had a chance to reject and clear itself
+  abandoned.abort()
+  const second = container.getCompressionScheme({
+    signal: new AbortController().signal,
+  })
+  file.open()
+
+  await firstRejected
+  expect(await second).toBeDefined()
+  expect(file.abortedReads).toBe(1)
+})
 
 test('a cancelled query does not fail a concurrent one sharing the index parse', async () => {
   const crai = new GatedFile(testDataFile(`${CRAM}.crai`))
