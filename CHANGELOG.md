@@ -1,3 +1,14 @@
+## [14.7.1](https://github.com/GMOD/cram-js/compare/v14.7.0...v14.7.1) (2026-12-17)
+
+### Bug Fixes
+
+- Aborting one query no longer fails another waiting on the same container ([578478d](https://github.com/GMOD/cram-js/commit/578478df3ef226db7eec0c60cb4eb311cd41415a))
+
+### Documentation
+
+- Lead with @gmod/range-cache-filehandle for remote files ([0746938](https://github.com/GMOD/cram-js/commit/07469380ed83729cc184ce6a27abf0ac5c278fe5))
+- Install line and container map comment match the code ([8a7d19e](https://github.com/GMOD/cram-js/commit/8a7d19e9b90e2244859053b2baa14ace1941565b))
+
 ## [14.7.0](https://github.com/GMOD/cram-js/compare/v14.6.1...v14.7.0) (2026-12-10)
 
 ### Bug Fixes
