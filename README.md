@@ -12,7 +12,7 @@ Read CRAM files in node or the browser.
 - Golomb and Golomb-Rice, which only v2 files use, are not implemented.
 
 ```bash
-npm install @gmod/cram
+npm install @gmod/cram @gmod/range-cache-filehandle
 ```
 
 ## Quick start
@@ -20,16 +20,20 @@ npm install @gmod/cram
 ```js
 import { IndexedCramFile, CraiIndex } from '@gmod/cram'
 import { IndexedFasta } from '@gmod/indexedfasta'
-import { RemoteFile } from 'generic-filehandle2'
+import { RemoteFileWithRangeCache } from '@gmod/range-cache-filehandle'
+
+const remote = url => new RemoteFileWithRangeCache(url)
 
 const fasta = new IndexedFasta({
-  fasta: new RemoteFile('https://example.com/reference.fa'),
-  fai: new RemoteFile('https://example.com/reference.fa.fai'),
+  fasta: remote('https://example.com/reference.fa'),
+  fai: remote('https://example.com/reference.fa.fai'),
 })
 
 const indexedFile = new IndexedCramFile({
-  cramUrl: 'https://example.com/file.cram',
-  index: new CraiIndex({ url: 'https://example.com/file.cram.crai' }),
+  cramFilehandle: remote('https://example.com/file.cram'),
+  index: new CraiIndex({
+    filehandle: remote('https://example.com/file.cram.crai'),
+  }),
   fetchReferenceSequence: (seqId, start, end, refName, opts) =>
     fasta.getSequence(refName, start, end, opts),
 })
@@ -43,7 +47,10 @@ for (const record of records) {
 }
 ```
 
-For local files, pass `cramPath`, `CraiIndex({ path })` and
+[`@gmod/range-cache-filehandle`](https://github.com/GMOD/range-cache-filehandle)
+merges the many small HTTP requests a query makes into fewer, and reuses bytes
+across queries. `cramUrl` and `CraiIndex({ url })` also work, without that
+cache. For local files, pass `cramPath`, `CraiIndex({ path })` and
 `IndexedFasta({ path })`.
 
 - Coordinates are 0-based half-open, as in `@gmod/bam`; add 1 for a 1-based
@@ -100,21 +107,6 @@ await indexedFile.getRecordsForRange('chr1', 0, 1_000_000, {
 ```
 
 ## Performance
-
-[`@gmod/range-cache-filehandle`](https://github.com/GMOD/range-cache-filehandle)
-merges the many small HTTP requests a query makes into fewer, and reuses bytes
-across queries:
-
-```js
-import { RemoteFileWithRangeCache } from '@gmod/range-cache-filehandle'
-
-const indexedFile = new IndexedCramFile({
-  cramFilehandle: new RemoteFileWithRangeCache(url),
-  index: new CraiIndex({
-    filehandle: new RemoteFileWithRangeCache(`${url}.crai`),
-  }),
-})
-```
 
 In a browser, slices decode on a worker pool by default. Pass
 `useSliceWorkerPool: false` to turn it off, or `numSliceWorkers` to set its size

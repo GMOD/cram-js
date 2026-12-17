@@ -15,9 +15,14 @@ has a quick start.
 ## `IndexedCramFile`
 
 ```js
+import { RemoteFileWithRangeCache } from '@gmod/range-cache-filehandle'
+
+const url = 'https://example.com/file.cram'
 const indexedFile = new IndexedCramFile({
-  cramUrl: 'https://example.com/file.cram',
-  index: new CraiIndex({ url: 'https://example.com/file.cram.crai' }),
+  cramFilehandle: new RemoteFileWithRangeCache(url),
+  index: new CraiIndex({
+    filehandle: new RemoteFileWithRangeCache(`${url}.crai`),
+  }),
   fetchReferenceSequence: (seqId, start, end, refName, opts) =>
     fasta.getSequence(refName, start, end, opts),
 })
@@ -42,7 +47,11 @@ const indexedFile = new IndexedCramFile({
 | `numSliceWorkers`        | `min(hardwareConcurrency, 4)` | size of the worker pool                                                                           |
 | `recordClass`            | `CramRecord`                  | a `CramRecord` subclass to return from queries; see [recordClass](#recordclass)                   |
 
-Pass one of `cramUrl`, `cramPath` and `cramFilehandle`.
+Pass one of `cramUrl`, `cramPath` and `cramFilehandle`. For a remote file, we
+recommend a `cramFilehandle` from
+[`@gmod/range-cache-filehandle`](https://github.com/GMOD/range-cache-filehandle),
+which merges nearby reads into one request and caches the bytes. `cramUrl` opens
+a plain `RemoteFile`, which sends each read as a separate request.
 
 ### Methods
 
