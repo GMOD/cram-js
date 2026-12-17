@@ -60,8 +60,8 @@ export default class CramSlice<T extends CramRecord = CramRecord> {
   containerPosition: number
   private sliceSize: number | undefined
   private indexSpan: ReferenceSpan | undefined
-  // Like `CramContainer`, a slice is constructed per query rather than looked
-  // up, so these memos are private to one query and take its signal directly.
+  // A slice is constructed per query rather than looked up, and decodes under
+  // one signal, so these memos are private to that decode and take it directly.
   // The decoded slice *is* shared between queries, through
   // `CramFile.featureCache` — `getRecords` below is where that is handled.
   private _bytesMemo = memoizeAsync((opts?: ReadOpts) => this._fetchBytes(opts))

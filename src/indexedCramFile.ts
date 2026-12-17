@@ -159,13 +159,8 @@ export default class IndexedCramFile<T extends CramRecord = CramRecord> {
     // ce#1000, 149 slices across ~30 containers meant 456 of 1001 filehandle
     // reads were exact duplicates of another read in the same query.
     //
-    // Scoped to this one query on purpose, and it must stay that way. A
-    // container's memos are threaded with the caller's `signal` on a
-    // first-caller-wins basis (see `memoizeAsync`), which is sound only while
-    // every caller of one memo is the same query. A file-level container cache
-    // would put the first query's signal in charge of a header every later query
-    // depends on — the leak `CramFile.featureCache` and `CraiIndex` handle explicitly,
-    // reappearing at a third site with nothing to handle it.
+    // Scoped to this one query, so the containers are released with it: the map
+    // has no bound, and a file-level one would grow with every region visited.
     const containers = new Map<number, CramContainer<T>>()
 
     const sliceResults = await Promise.all(

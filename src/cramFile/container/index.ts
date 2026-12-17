@@ -1,5 +1,5 @@
 import { CramMalformedError } from '../../errors.ts'
-import { memoizeAsync } from '../memoize.ts'
+import { memoizeShared } from '../memoize.ts'
 import { getSectionParsers } from '../sectionParsers.ts'
 import CramSlice from '../slice/index.ts'
 import { itf8Size, parseItem } from '../util.ts'
@@ -20,21 +20,18 @@ function concat(a: Uint8Array, b: Uint8Array) {
   return out
 }
 
-// A container is built fresh for every query — `CramFile.getContainerAtPosition`
-// constructs one rather than looking one up — so the memos below are private to
-// one query and a signal can be threaded straight through them. See
-// `memoizeAsync` for why that matters, and `CramFile.featureCache` for the one read
-// that *is* shared between queries.
+// The slices of one query share a container, and each slice decodes under a
+// signal of its own from `CramFile.featureCache`, which another query may be
+// keeping alive. So the memos below are `memoizeShared`: a container's reads
+// abort only once every slice waiting on them has.
 export default class CramContainer<T extends CramRecord = CramRecord> {
   file: CramFile<T>
   filePosition: number
-  private _headerMemo = memoizeAsync((opts?: ReadOpts) =>
-    this._fetchHeader(opts),
-  )
-  private _compressionHeaderBlockMemo = memoizeAsync((opts?: ReadOpts) =>
+  private _headerMemo = memoizeShared(opts => this._fetchHeader(opts))
+  private _compressionHeaderBlockMemo = memoizeShared(opts =>
     this._fetchCompressionHeaderBlock(opts),
   )
-  private _compressionSchemeMemo = memoizeAsync((opts?: ReadOpts) =>
+  private _compressionSchemeMemo = memoizeShared(opts =>
     this._fetchCompressionScheme(opts),
   )
 

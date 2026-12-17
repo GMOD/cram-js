@@ -34,16 +34,11 @@ async function warmUp(cram: IndexedCramFile, file?: GatedFile) {
 test('containers and slices are never shared between queries', () => {
   const { cram } = openCram()
 
-  // Not a style preference — this is the invariant the whole signal-threading
-  // arrangement rests on. Container and slice memos take the caller's signal on
-  // a first-caller-wins basis (see `memoizeAsync`), which is sound only while
-  // every caller of one memo belongs to the same query. Cache either of these
-  // objects file-wide and the first query to arrive silently owns a header that
-  // every later query depends on, which is the leak `SliceRecordCache` and
-  // `CraiIndex` handle explicitly, reappearing somewhere that does not.
-  //
-  // Nothing else in the suite would notice: the tests below all pass against a
-  // file-level container cache. Hence this one.
+  // A slice's memos take the caller's signal on a first-caller-wins basis (see
+  // `memoizeAsync`), which is sound only while one decode uses the slice. Cache
+  // a slice file-wide and the first query to arrive owns reads that every later
+  // query depends on. A container's memos are reference-counted, so sharing one
+  // would be sound, but nothing would bound how many the file retains.
   const container = cram.getContainerAtPosition(0)
   expect(cram.getContainerAtPosition(0)).not.toBe(container)
   expect(container.getSlice(0, 100)).not.toBe(container.getSlice(0, 100))
@@ -219,6 +214,62 @@ test('a pan does not make the new view re-decode the slices it shares', async ()
   expect(arrived.length).toBeGreaterThan(0)
   expect(baselineReads).toBeLessThan(leavingAlone + arrivingAlone)
 })
+
+// The container header and the compression header are each read once for all of
+// a query's slices, so the slice that starts the read may be one no other query
+// wants, while a slice waiting on the same read is shared with a live query.
+test.each([
+  { read: 'container header', stages: 0 },
+  { read: 'compression header', stages: 2 },
+])(
+  'aborting the slice that started the $read read leaves its siblings decoding',
+  async ({ stages }) => {
+    // one container of two slices: the first covers [0, 1), the second [0, 10)
+    const name = 'c1#noseq.tmp.cram'
+    const open = (file: GenericFilehandle) =>
+      openCram(file, testDataFile(`${name}.crai`))
+    const file = new GatedFile(testDataFile(name))
+    const cram = open(file)
+    await warmUp(cram, file)
+    const expected = await open(testDataFile(name)).getRecordsForRange(0, 5, 10)
+
+    const cancelled = new AbortController()
+    const bystander = new AbortController()
+    file.hold()
+    const first = cram.getRecordsForRange(0, 0, 10, {
+      signal: cancelled.signal,
+    })
+    const second = cram.getRecordsForRange(0, 5, 10, {
+      signal: bystander.signal,
+    })
+    const firstRejected = expect(first).rejects.toThrow(/abort/i)
+    // reads issued by each stage: the container header, both slices, then the
+    // compression header
+    const readsByStage = [1, 3, 4]
+    await file.waitForReads(readsByStage[0]!)
+    for (let stage = 1; stage <= stages; stage++) {
+      file.open()
+      file.hold()
+      await file.waitForReads(readsByStage[stage]!)
+    }
+    await drainMicrotasks()
+
+    cancelled.abort()
+    await drainMicrotasks()
+    file.open()
+
+    await firstRejected
+    expect((await second).map(r => r.uniqueId)).toEqual(
+      expected.map(r => r.uniqueId),
+    )
+    expect(expected.length).toBeGreaterThan(0)
+    // the parked read was kept for the live slice, not cancelled and reissued
+    expect(file.abortedReads).toBe(0)
+    expect([...readsByPosition(file.reads).values()].every(n => n === 1)).toBe(
+      true,
+    )
+  },
+)
 
 test('a cancelled query does not fail a concurrent one sharing the index parse', async () => {
   const crai = new GatedFile(testDataFile(`${CRAM}.crai`))

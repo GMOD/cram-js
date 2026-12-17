@@ -1,7 +1,8 @@
 # 0003 — Cancel per-query reads, reference-count the shared ones
 
 **Status:** accepted — the file-wide reads now take the signal too, and the
-index parse is reference-counted since 2026-10-14 (see below)
+index parse is reference-counted since 2026-10-14, and a container's headers
+since 2026-12-17 (see below)
 
 ## Context
 
@@ -105,6 +106,20 @@ the parse aborts only once every caller waiting on it has aborted. It takes a
 cache rather than `memoizeShared` itself so the caller that starts the parse can
 pass `onProgress`. `test/abort.test.ts` covers the three-caller sequence and the
 case where every caller aborts.
+
+**Update, 2026-12-17: a container's headers are reference-counted too.** The
+slices of one query share a container, and this ADR took that to mean every
+caller of the container's memos had the same signal. Each slice decodes under
+the signal of its record cache entry, so the signals differ. Query A wants
+slices 1 and 2 of a container and query B wants slice 2. Slice 1 starts the
+header read, and slice 2 joins it. When A aborts, slice 1's entry has no
+consumer left, so its signal aborts the header read, and slice 2 fails with an
+abort B never asked for. `CramContainer` now uses `memoizeShared` for its three
+memos, so a header read aborts only once every slice waiting on it has. A
+`CramSlice` decodes under one signal and keeps `memoizeAsync`.
+`test/abort.test.ts` covers an abort during the container header read and during
+the compression header read. The passages here that rest a container's memos on
+the one-query invariant describe the earlier design.
 
 ### What this replaced, and why
 

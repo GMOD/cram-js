@@ -25,12 +25,10 @@ but the parse happens regardless.
 
 `getRecordsForRange` already shares containers across the slices of one query,
 and `test/redundantReads.test.ts` checks that it does. Sharing them across
-queries is still open, and it is **constrained, not merely unimplemented**. A
-container's memos are threaded with the caller's `AbortSignal` on a
-first-caller-wins basis, which is sound only while every caller of one memo
-belongs to the same query. A file-level cache breaks that assumption and needs
-the foreign-abort handling that `CramFile.featureCache` and `CraiIndex` have, so
-read [ADR 0003](docs/adr/0003-abortsignal-on-the-read-path.md) before starting.
+queries is still open. A container's memos are reference-counted
+([ADR 0003](docs/adr/0003-abortsignal-on-the-read-path.md)), so a file-level
+cache can share them between queries, but it needs a bound on how many
+containers it retains.
 
 ## Measure what a cancelled CRAM navigation abandons
 

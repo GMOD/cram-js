@@ -80,13 +80,11 @@ re-read its container header and re-parsed its compression header block. On
 `ce#1000`, with 149 slices over ~30 containers, **456 of 1001** filehandle reads
 were exact duplicates of another read in the same query.
 
-The container map covers one query on purpose, and has to stay that way. A
-container's memos take the caller's `AbortSignal` on a first-caller-wins basis,
-which is sound only while every caller of one memo is the same query. A
-file-level container cache would need the foreign-abort handling that the record
-cache and `CraiIndex` have
-([ADR 0003](adr/0003-abortsignal-on-the-read-path.md), and [TODO.md](../TODO.md)
-for the part still open).
+The container map covers one query, so the containers are released with it. The
+container's reads are reference-counted, because each slice decodes under its
+own signal and another query may be waiting on one of them
+([ADR 0003](adr/0003-abortsignal-on-the-read-path.md)). Keeping containers
+across queries is still open in [TODO.md](../TODO.md).
 
 ### Size the decoded-slice cache above one query
 
@@ -309,8 +307,9 @@ well as handing it to the filehandle, because a filehandle may ignore it:
 
 The hazard is that the read path is a stack of memoized promises, and a memo
 cannot tell whose cancellation it is seeing. The file definition, the SAM
-header, the index parse and a decoded slice, which several queries share, are
-therefore reference-counted, so aborting one query never fails another
+header, the index parse, a container's headers and a decoded slice, which
+several queries can wait on, are therefore reference-counted, so aborting one
+query never fails another
 ([ADR 0003](adr/0003-abortsignal-on-the-read-path.md)). A query with **no**
 signal can never give up, so it keeps whatever it is waiting on running for
 everyone.
