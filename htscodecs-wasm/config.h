@@ -9,7 +9,8 @@
 /* bz2 support via emscripten port */
 #define HAVE_LIBBZ2 1
 
-/* No SIMD in WASM (yet) */
+/* Upstream picks these by cpuid, which wasm lacks. rans32_simd.c sets the SSE4
+ * ones for the one file it compiles. */
 /* #undef HAVE_AVX2 */
 /* #undef HAVE_AVX512 */
 /* #undef HAVE_SSE4_1 */

@@ -231,7 +231,7 @@ Blob URL with no consumer wiring, in the same way the package inlines the wasm
 src/worker/sliceWorkerEntry.ts        the message loop, and nothing else
   -> tsc            esm/worker/sliceWorkerEntry.js
   -> webpack        build/worker/cram-worker-inlined.js  (webpack.worker.config.js)
-  -> inline-worker  src/wasm/cram-worker-source.js       (~400 KB, tracked)
+  -> inline-worker  src/wasm/cram-worker-source.js       (~450 KB, tracked)
 ```
 
 The intermediate goes to the gitignored `build/`, and **not** to `src/wasm/`
@@ -264,12 +264,12 @@ rebuilds byte-for-byte, and `pnpm check:wasm` checks it along with the wasm
 bundle.
 
 The worker bundle contains the decoder _and_ the wasm, so inlining it costs a
-400 KB string module (96 KB gzipped), the price of needing no wiring.
+447 KB string module (104 KB gzipped), the price of needing no wiring.
 `sliceWorkerPool.ts` loads the bundle through a dynamic `import()` inside
 `getWorkerBlobUrl`, which runs only when a pool starts, so a bundler puts the
-400 KB in a separate chunk that not every consumer downloads. In an esbuild
-bundle of `IndexedCramFile` + `CraiIndex`, the entry point is 268 KB with the
-split and 534 KB without it. A consumer who never enables the pool, or who runs
+447 KB in a separate chunk that not every consumer downloads. In an esbuild
+bundle of `IndexedCramFile` + `CraiIndex`, the entry point is 314 KB with the
+split and 629 KB without it. A consumer who never enables the pool, or who runs
 under node where the pool cannot start, loads none of the chunk. (The npm
 tarball contains the bytes either way, as `src/`, `esm/` and `dist/` copies; the
 split changes only what reaches a browser.)

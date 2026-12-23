@@ -48,18 +48,20 @@ echo "Compiling with Emscripten..."
 cp "$SCRIPT_DIR/config.h" htscodecs/htscodecs/
 cp "$SCRIPT_DIR/version.h" htscodecs/htscodecs/
 
-# Source files we need (excluding SIMD variants)
+# Source files we need. The two *_simd.c files wrap vendored sources to decode
+# 32-way rANS blocks with wasm SIMD.
 SOURCES=(
     "htscodecs/htscodecs/arith_dynamic.c"
     "htscodecs/htscodecs/fqzcomp_qual.c"
     "htscodecs/htscodecs/htscodecs.c"
     "htscodecs/htscodecs/pack.c"
     "htscodecs/htscodecs/rANS_static.c"
-    "htscodecs/htscodecs/rANS_static4x16pr.c"
     "htscodecs/htscodecs/rANS_static32x16pr.c"
     "htscodecs/htscodecs/rle.c"
     "htscodecs/htscodecs/tokenise_name3.c"
     "htscodecs/htscodecs/utils.c"
+    "rans4x16_simd.c"
+    "rans32_simd.c"
     "bz2_wrapper.c"
     "zlib_wrapper.c"
     "itf8_batch.c"
@@ -111,8 +113,15 @@ COMMON_FLAGS=(
     -I htscodecs
     -I htscodecs/htscodecs
     -I libdeflate
+    -I x86-shim
     -DHAVE_BUILTIN_PREFETCH
     -DNDEBUG
+    # Wasm SIMD needs Safari 16.4, Chrome 91 or Firefox 89; an older engine
+    # rejects the whole module. -msse4.2 enables emscripten's SSE intrinsics.
+    # Do not keep -msimd128 without rans32_simd.c: auto-vectorizing the scalar
+    # 32-way order-0 decoder makes it almost 2x slower.
+    -msimd128
+    -msse4.2
 )
 
 # Build ESM module. Lands as plain .js in src/wasm — tsc with allowJs

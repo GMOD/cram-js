@@ -9,6 +9,7 @@ Read CRAM files in node or the browser.
   including fqzcomp and tok3.
 - The codecs are the htscodecs C library that samtools uses, compiled to
   WebAssembly and inlined in the bundle, so there is no `.wasm` file to serve.
+- Browsers need WebAssembly SIMD: Safari 16.4, Chrome 91, Firefox 89 or later.
 - Golomb and Golomb-Rice, which only v2 files use, are not implemented.
 
 ```bash

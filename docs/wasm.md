@@ -87,10 +87,10 @@ alternative it was picked over:
   `fetchReferenceSequence` callback and the columnar output across the boundary
   too.
 
-- **Decoders only.** The build leaves out the compressors and the
-  SIMD-specialized htscodecs variants, because this library only reads. That is
-  most of why the binary is 113 KB rather than the several hundred a full build
-  would be.
+- **Decoders only.** The build leaves out the compressors, because this library
+  only reads, and every SIMD variant in htscodecs except the one it uses (see
+  [SIMD](#simd)). That is most of why the binary is 129 KB rather than the
+  several hundred a full build would be.
 
 - **One lazily-instantiated instance per JS context, for the life of the
   process.** Instantiation takes ~5 ms and runs on the first compressed block,
@@ -104,18 +104,21 @@ alternative it was picked over:
 - **The heap only grows** (see [Memory](#memory)), so peak tracks the largest
   single block ever decompressed.
 - **The worker bundle contains a second copy** of the decoder and the wasm, so
-  `src/wasm/cram-worker-source.js` is 400 KB (96 KB gzipped) in the published
+  `src/wasm/cram-worker-source.js` is 447 KB (104 KB gzipped) in the published
   package. A bundler splits it into a chunk that loads only when a pool starts;
   see [workers.md](workers.md#building-the-bundle).
-- **No SIMD, no wasm threads**, which caps single-block throughput; the pool
-  gets its parallelism from slices instead (see [Threading](#threading)).
+- **No wasm threads**, which caps single-block throughput; the pool gets its
+  parallelism from slices instead (see [Threading](#threading)).
+- **The engine must support wasm SIMD**: Safari 16.4, Chrome 91, Firefox 89 or
+  later. An older one rejects the whole module, which leaves only raw and lzma
+  blocks decodable.
 
 ## What it costs
 
 |                             |                        |
 | --------------------------- | ---------------------- |
-| `src/wasm/htscodecs.js`     | 128 KB (55 KB gzipped) |
-| wasm binary inside it       | 113 KB                 |
+| `src/wasm/htscodecs.js`     | 150 KB (61 KB gzipped) |
+| wasm binary inside it       | 129 KB                 |
 | instantiation               | ~5 ms, once            |
 | wasm heap                   | 16 MB floor            |
 | `src/xz-decompress/wasm.ts` | 16 KB, lzma only       |
@@ -124,7 +127,7 @@ alternative it was picked over:
 `data:application/wasm;base64,` URI, but the htscodecs bundle is not.
 Emscripten's `SINGLE_FILE=1` writes the binary as a string of one character per
 byte, unpacked by the `b[c] = ~f >> 8 & f` loop at the top of `htscodecs.js`, so
-113 KB of wasm fits in a 128 KB file where base64 would have needed 151 KB. Keep
+129 KB of wasm fits in a 150 KB file where base64 would have needed 172 KB. Keep
 that in mind before trying to "fix" the encoding, or measuring the wrong thing.
 
 The one-character-per-byte string is a property of emscripten's output, not a
@@ -166,12 +169,27 @@ anyway; see [memory.md](memory.md).
 
 ## Threading
 
-Decoding is single-threaded scalar code, with no wasm threads and no SIMD, so
-one block decode uses one core. Slices are independent, though, so the pool in
-[workers.md](workers.md) adds the parallelism one level up by decoding them
-concurrently, one wasm instance per worker. The pool transfers slices rather
-than sharing them, so the library needs no `SharedArrayBuffer` and therefore no
-cross-origin isolation.
+Decoding is single-threaded, with no wasm threads, so one block decode uses one
+core. Slices are independent, though, so the pool in [workers.md](workers.md)
+adds the parallelism one level up by decoding them concurrently, one wasm
+instance per worker. The pool transfers slices rather than sharing them, so the
+library needs no `SharedArrayBuffer` and therefore no cross-origin isolation.
+
+## SIMD
+
+CRAM 3.1 writers use 32-way rANS (`r32x16`) for most blocks of 50 KB or more,
+usually including quality scores. htscodecs has an SSE4 decoder for those
+blocks, and emscripten maps its intrinsics to wasm SIMD. The two `*_simd.c`
+files in `htscodecs-wasm/` wrap the vendored sources to build and call it, so
+the vendored copy stays unmodified.
+
+It decodes 32-way blocks about 1.4 to 2 times as fast as the scalar code. A
+whole-file decode of a short-read CRAM 3.1 file went from 141 ms to 108 ms, and
+an ONT one from 79 ms to 68 ms. CRAM 3.0 files and fqzcomp blocks (the `small`
+and `archive` profiles) have no SIMD decoder and gain little or nothing.
+
+`-msimd128` alone is not a substitute: auto-vectorizing the scalar 32-way
+order-0 decoder made it almost twice as slow.
 
 ## Building
 
