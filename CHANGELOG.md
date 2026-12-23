@@ -1,3 +1,24 @@
+## [15.0.0](https://github.com/GMOD/cram-js/compare/v14.7.1...v15.0.0) (2026-12-23)
+
+### Bug Fixes
+
+- The script-tag bundle loads on a page that does not declare UTF-8 ([8f136d2](https://github.com/GMOD/cram-js/commit/8f136d272ab574d9ab3cb3430f85611e28869a79))
+
+### Chores
+
+- Update bundled htscodecs to upstream master (faddc11) ([b15d0d0](https://github.com/GMOD/cram-js/commit/b15d0d0b1cbc67f58df95e605cea6f4b5ea144eb))
+- Decode a CRAM in Chromium, Firefox and WebKit ([419d78a](https://github.com/GMOD/cram-js/commit/419d78a2fab2640799107cba484568f62f4b95a8))
+
+### Performance Improvements
+
+- Decode 32-way rANS blocks with wasm SIMD ([d2e8459](https://github.com/GMOD/cram-js/commit/d2e8459468b17c1dadec14cfc894ca06cbef8b6d))
+- **BREAKING** Browsers need WebAssembly SIMD: Safari 16.4, Chrome 91 or Firefox 89 ([98806e9](https://github.com/GMOD/cram-js/commit/98806e98185b19566a7419deaab42ec8912d1917))
+
+### Tests
+
+- Cancel during slice reads, and join a container read already abandoned ([883fd48](https://github.com/GMOD/cram-js/commit/883fd48833956f11610cd18e78b6de8e44831ab5))
+- Decode htscodecs' reference blocks and a 32-way rANS CRAM ([25f5acb](https://github.com/GMOD/cram-js/commit/25f5acb712f3e487c68ee71dcb36271800c2af0a))
+
 ## [14.7.1](https://github.com/GMOD/cram-js/compare/v14.7.0...v14.7.1) (2026-12-17)
 
 ### Bug Fixes
