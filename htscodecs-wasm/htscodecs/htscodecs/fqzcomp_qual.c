@@ -1231,7 +1231,7 @@ unsigned char *compress_block_fqz2f(int vers,
     return comp;
 }
 
-// Read fqz paramaters.
+// Read fqz parameters.
 //
 // FIXME: pass in and check in_size.
 //
@@ -1612,7 +1612,7 @@ unsigned char *uncompress_block_fqz2f(fqz_slice *s,
     return NULL;
 }
 
-char *fqz_compress(int vers, fqz_slice *s, char *in, size_t uncomp_size,
+char *fqz_compress(int vers, fqz_slice *s, const char *in, size_t uncomp_size,
                    size_t *comp_size, int strat, fqz_gparams *gp) {
     if (uncomp_size > INT_MAX) {
         *comp_size = 0;
@@ -1623,7 +1623,7 @@ char *fqz_compress(int vers, fqz_slice *s, char *in, size_t uncomp_size,
                                         uncomp_size, comp_size, gp);
 }
 
-char *fqz_decompress(char *in, size_t comp_size, size_t *uncomp_size,
+char *fqz_decompress(const char *in, size_t comp_size, size_t *uncomp_size,
                      int *lengths, int nlengths) {
     return (char *)uncompress_block_fqz2f(NULL, (unsigned char *)in,
                                           comp_size, uncomp_size, lengths, nlengths);

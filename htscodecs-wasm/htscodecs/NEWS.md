@@ -1,3 +1,22 @@
+Bug fixes
+
+- Guarantee that input data remains constant. Change tok3_encode_names to not
+  alter input.
+
+
+Release 1.6.7: 24th June 2026
+-----------------------------
+
+This is a trivial release containing a single new commit removing a
+harmless compiler warning.  (The primary purpose of a release is to
+ensure htslib is using a released and tagged htscodecs submodule.)
+
+Bug fixes
+
+- Remove an unused variable detected by gcc 16.
+  (PR #148: James Bonfield)
+
+
 Release 1.6.6: 11th January 2026
 --------------------------------
 
@@ -257,8 +276,8 @@ Changes
 - Remove unused ax_with_libdeflate.m4 file from build system.
 
 
-Release 1.4.0: Februrary 2023
------------------------------
+Release 1.4.0: February 2023
+----------------------------
 
 This is almost entirely minor bug fixing with a few small updates.
 

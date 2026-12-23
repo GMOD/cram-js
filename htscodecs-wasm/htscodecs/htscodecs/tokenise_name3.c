@@ -61,7 +61,7 @@
 //
 // - Consider token choice for isalnum instead of isalpha.  Sometimes better.
 //
-// - Consider token synchronisation (eg on matching chr symbols?) incase of
+// - Consider token synchronisation (eg on matching chr symbols?) in case of
 //   variable number.  Eg consider foo:0999, foo:1000, foo:1001 (the leading
 //   zero adds an extra token).
 //
@@ -135,7 +135,8 @@ typedef struct {
 } last_context_tok;
 
 typedef struct {
-    char *last_name;
+    const char *last_name;
+    int last_name_len;
     int last_ntok;
     last_context_tok *last; // [last_ntok]
 } last_context;
@@ -147,8 +148,18 @@ typedef struct {
     int dup_from;
 } descriptor;
 
+// Token arrays for all names come from these chunks, freed together,
+// instead of a malloc and realloc per name.
+#define TOK_CHUNK (64*MAX_TOKENS)
+typedef struct tok_chunk {
+    struct tok_chunk *next;
+    size_t used;
+    last_context_tok t[TOK_CHUNK];
+} tok_chunk;
+
 typedef struct {
     last_context *lc;
+    tok_chunk *toks;
 
     // For finding entire line dups
     int counter;
@@ -196,6 +207,7 @@ static name_context *create_context(int max_names) {
 
     ctx->lc = (last_context *)(((char *)ctx) + sizeof(*ctx));
     ctx->pool = NULL;
+    ctx->toks = NULL;
 
      memset(&ctx->desc[0], 0, 2*16 * sizeof(ctx->desc[0]));
      memset(&ctx->token_dcount[0], 0, sizeof(int));
@@ -221,16 +233,41 @@ static void free_context(name_context *ctx) {
     for (i = 0; i < ctx->max_tok*16; i++)
         free(ctx->desc[i].buf);
 
-    for (i = 0; i < ctx->max_names; i++)
-        free(ctx->lc[i].last);
+    while (ctx->toks) {
+        tok_chunk *next = ctx->toks->next;
+        free(ctx->toks);
+        ctx->toks = next;
+    }
 
     htscodecs_tls_free(ctx);
+}
+
+// Returns room for n (<= MAX_TOKENS) tokens, or NULL.
+static last_context_tok *tok_alloc(name_context *ctx, int n) {
+    if (!ctx->toks || ctx->toks->used + n > TOK_CHUNK) {
+        tok_chunk *c = malloc(sizeof(*c));
+        if (!c)
+            return NULL;
+        c->next = ctx->toks;
+        c->used = 0;
+        ctx->toks = c;
+    }
+    last_context_tok *p = &ctx->toks->t[ctx->toks->used];
+    ctx->toks->used += n;
+    return p;
+}
+
+// Gives back the end of the last tok_alloc(ctx, n_old) result p.
+static void tok_shrink(name_context *ctx, last_context_tok *p,
+                       int n_old, int n_new) {
+    if (n_new < n_old && p + n_old == &ctx->toks->t[ctx->toks->used])
+        ctx->toks->used -= n_old - n_new;
 }
 
 //-----------------------------------------------------------------------------
 // Fast unsigned integer printing code.
 // Returns number of bytes written.
-static int append_uint32_fixed(char *cp, uint32_t i, uint8_t l) {
+static int append_uint32_fixed(char *cp, uint32_t i, uint8_t l, uint32_t sz) {
     switch (l) {
     case 9:*cp++ = i / 100000000 + '0', i %= 100000000; // fall-through
     case 8:*cp++ = i / 10000000  + '0', i %= 10000000;  // fall-through
@@ -240,10 +277,23 @@ static int append_uint32_fixed(char *cp, uint32_t i, uint8_t l) {
     case 4:*cp++ = i / 1000      + '0', i %= 1000;      // fall-through
     case 3:*cp++ = i / 100       + '0', i %= 100;       // fall-through
     case 2:*cp++ = i / 10        + '0', i %= 10;        // fall-through
-    case 1:*cp++ = i             + '0';                 // fall-throuhg
-    case 0:break;
+    case 1:*cp++ = i             + '0';                 // fall-through
+    case 0:
+        return l;
     }
-    return l;
+
+    // Incase of any out of bounds "l" values, ensure we can still decode
+    int len = snprintf(cp, sz, "%0*u", (int)l, i);
+
+    // Avoid errors leading to decrementing our buffer index, even though the
+    // output will be incorrect (on malformed data streams only).
+    // Similarly check for attempted overflow for the same reasons.
+    // Note snprintf could return -1 on non-C99 conformant implementations
+    // for overflow, such as glibc pre-2.1.
+    if (len >= 0)
+        return len <= l ? len : l;
+    else
+        return 0;
 }
 
 static int append_uint32_var(char *cp, uint32_t i) {
@@ -409,7 +459,7 @@ static int decode_token_int1(name_context *ctx, int ntok,
 // Maybe XOR with previous string as context?
 // This permits partial match to be encoded efficiently.
 static int encode_token_alpha(name_context *ctx, int ntok,
-                              char *str, int len) {
+                              const char *str, int len) {
     int id = (ntok<<4) | N_ALPHA;
 
     if (encode_token_type(ctx, ntok, N_ALPHA) < 0)  return -1;
@@ -474,7 +524,7 @@ static int encode_token_diff(name_context *ctx, uint32_t val) {
 //-----------------------------------------------------------------------------
 // Trie implementation for tracking common name prefixes.
 static
-int build_trie(name_context *ctx, char *data, size_t len, int n) {
+int build_trie(name_context *ctx, const char *data, size_t len, int n) {
     size_t i;
     trie_t *t;
 
@@ -587,7 +637,7 @@ void dump_trie(trie_t *t, int depth) {
 #endif
 
 static
-int search_trie(name_context *ctx, char *data, size_t len, int n, int *exact, int *is_fixed, int *fixed_len) {
+int search_trie(name_context *ctx, const char *data, size_t len, int n, int *exact, int *is_fixed, int *fixed_len) {
     size_t i;
     trie_t *t;
     int from = -1, p3 = -1;
@@ -598,7 +648,7 @@ int search_trie(name_context *ctx, char *data, size_t len, int n, int *exact, in
     // Horrid hack for the encoder only.
     // We optimise per known name format here.
     int prefix_len;
-    char *d = *data == '@' ? data+1 : data;
+    const char *d = *data == '@' ? data+1 : data;
     int l   = *data == '@' ? len-1  : len;
     int f = (*data == '>') ? 1 : 0;
     if (l > 70 && d[f+0] == 'm' && d[7] == '_' && d[f+14] == '_' && d[f+61] == '/') {
@@ -692,7 +742,7 @@ int search_trie(name_context *ctx, char *data, size_t len, int n, int *exact, in
  * Returns 0 on success;
  *        -1 on failure.
  */
-static int encode_name(name_context *ctx, char *name, int len, int mode) {
+static int encode_name(name_context *ctx, const char *name, int len, int mode) {
     int i, is_fixed, fixed_len;
 
     int exact;
@@ -703,17 +753,20 @@ static int encode_name(name_context *ctx, char *name, int len, int mode) {
     //cnum = cnum & (MAX_NAMES-1);
     //if (pnum == cnum) {pnum = cnum ? cnum-1 : 0;}
 #ifdef ENC_DEBUG
-    fprintf(stderr, "%d: pnum=%d (%d), exact=%d\n%s\n%s\n",
-            ctx->counter, pnum, cnum-pnum, exact, ctx->lc[pnum].last_name, name);
+    fprintf(stderr, "%d: pnum=%d (%d), exact=%d\n%.*s\n%.*s\n",
+            ctx->counter, pnum, cnum-pnum, exact,
+            ctx->lc[pnum].last_name_len, ctx->lc[pnum].last_name,
+            len, name);
 #endif
 
     // Return DUP or DIFF switch, plus the distance.
     if (exact && len == strlen(ctx->lc[pnum].last_name)) {
         encode_token_dup(ctx, cnum-pnum);
         ctx->lc[cnum].last_name = name;
+        ctx->lc[cnum].last_name_len = len;
         ctx->lc[cnum].last_ntok = ctx->lc[pnum].last_ntok;
         int nc = ctx->lc[cnum].last_ntok ? ctx->lc[cnum].last_ntok : MAX_TOKENS;
-        ctx->lc[cnum].last = malloc(nc * sizeof(*ctx->lc[cnum].last));
+        ctx->lc[cnum].last = tok_alloc(ctx, nc);
         if (!ctx->lc[cnum].last)
             return -1;
         memcpy(ctx->lc[cnum].last, ctx->lc[pnum].last,
@@ -721,7 +774,7 @@ static int encode_name(name_context *ctx, char *name, int len, int mode) {
         return 0;
     }
 
-    ctx->lc[cnum].last = malloc(MAX_TOKENS * sizeof(*ctx->lc[cnum].last));
+    ctx->lc[cnum].last = tok_alloc(ctx, MAX_TOKENS);
     if (!ctx->lc[cnum].last)
         return -1;
     encode_token_diff(ctx, cnum-pnum);
@@ -1003,14 +1056,9 @@ static int encode_name(name_context *ctx, char *name, int len, int mode) {
     //printf("Encoded %.*s with %d tokens\n", len, name, ntok);
     
     ctx->lc[cnum].last_name = name;
+    ctx->lc[cnum].last_name_len = len;
     ctx->lc[cnum].last_ntok = ntok;
-    last_context_tok *shrunk = realloc(ctx->lc[cnum].last,
-                                       (ntok+1) * sizeof(*ctx->lc[cnum].last));
-    if (shrunk)
-        ctx->lc[cnum].last = shrunk;
-
-    if (!ctx->lc[cnum].last)
-        return -1;
+    tok_shrink(ctx, ctx->lc[cnum].last, MAX_TOKENS, ntok+1);
 
     return 0;
 }
@@ -1018,7 +1066,7 @@ static int encode_name(name_context *ctx, char *name, int len, int mode) {
 //-----------------------------------------------------------------------------
 // Name decoder
 
-static int decode_name(name_context *ctx, char *name, int name_len) {
+static int decode_name(name_context *ctx, char *name, int name_buffer_size) {
     int t0 = decode_token_type(ctx, 0);
     uint32_t dist;
     int pnum, cnum = ctx->counter++;
@@ -1038,26 +1086,27 @@ static int decode_name(name_context *ctx, char *name, int name_len) {
     if (t0 == N_DUP) {
         if (pnum == cnum)
             return -1;
-
-        if (strlen(ctx->lc[pnum].last_name) +1 >= name_len) return -1;
-        strcpy(name, ctx->lc[pnum].last_name);
+        int name_length = ctx->lc[pnum].last_name_len;
+        if (name_length >= name_buffer_size) return -1;
+        memcpy(name, ctx->lc[pnum].last_name, name_length);
         // FIXME: optimise this
         ctx->lc[cnum].last_name = name;
+        ctx->lc[cnum].last_name_len = name_length;
         ctx->lc[cnum].last_ntok = ctx->lc[pnum].last_ntok;
 
         int nc = ctx->lc[cnum].last_ntok ? ctx->lc[cnum].last_ntok : MAX_TOKENS;
-        ctx->lc[cnum].last = malloc(nc * sizeof(*ctx->lc[cnum].last));
+        ctx->lc[cnum].last = tok_alloc(ctx, nc);
         if (!ctx->lc[cnum].last)
             return -1;
         memcpy(ctx->lc[cnum].last, ctx->lc[pnum].last,
                ctx->lc[cnum].last_ntok * sizeof(*ctx->lc[cnum].last));
 
-        return strlen(name)+1;
+        return name_length;
     }
 
     *name = 0;
     int ntok, len = 0, len2;
-    ctx->lc[cnum].last = malloc(MAX_TOKENS * sizeof(*ctx->lc[cnum].last));
+    ctx->lc[cnum].last = tok_alloc(ctx, MAX_TOKENS);
     if (!ctx->lc[cnum].last)
         return -1;
 
@@ -1071,7 +1120,7 @@ static int decode_name(name_context *ctx, char *name, int name_len) {
 
         switch (tok) {
         case N_CHAR:
-            if (len+1 >= name_len) return -1;
+            if (len+1 >= name_buffer_size) return -1;
             if (decode_token_char(ctx, ntok, &name[len]) < 0) return -1;
             //fprintf(stderr, "Tok %d CHAR %c\n", ntok, name[len]);
             ctx->lc[cnum].last[ntok].token_type = N_CHAR;
@@ -1079,7 +1128,7 @@ static int decode_name(name_context *ctx, char *name, int name_len) {
             break;
 
         case N_ALPHA:
-            if ((len2 = decode_token_alpha(ctx, ntok, &name[len], name_len - len)) < 0)
+            if ((len2 = decode_token_alpha(ctx, ntok, &name[len], name_buffer_size - len)) < 0)
                 return -1;
             //fprintf(stderr, "Tok %d ALPHA %.*s\n", ntok, len2, &name[len]);
             ctx->lc[cnum].last[ntok].token_type = N_ALPHA;
@@ -1091,8 +1140,8 @@ static int decode_name(name_context *ctx, char *name, int name_len) {
         case N_DIGITS0: // [0-9]*
             if (decode_token_int1(ctx, ntok, N_DZLEN, &vl) < 0) return -1;
             if (decode_token_int(ctx, ntok, N_DIGITS0, &v) < 0) return -1;
-            if (len+20+vl >= name_len) return -1;
-            len += append_uint32_fixed(&name[len], v, vl);
+            if (len+20+vl >= name_buffer_size) return -1;
+            len += append_uint32_fixed(&name[len], v, vl, name_buffer_size-len);
             //fprintf(stderr, "Tok %d DIGITS0 %0*d\n", ntok, vl, v);
             ctx->lc[cnum].last[ntok].token_type = N_DIGITS0;
             ctx->lc[cnum].last[ntok].token_int = v;
@@ -1103,8 +1152,10 @@ static int decode_name(name_context *ctx, char *name, int name_len) {
             if (ntok >= ctx->lc[pnum].last_ntok) return -1;
             if (decode_token_int1(ctx, ntok, N_DDELTA0, &v) < 0) return -1;
             v += ctx->lc[pnum].last[ntok].token_int;
-            if (len+ctx->lc[pnum].last[ntok].token_str+1 >= name_len) return -1;
-            len += append_uint32_fixed(&name[len], v, ctx->lc[pnum].last[ntok].token_str);
+            if (len+ctx->lc[pnum].last[ntok].token_str+1 >= name_buffer_size) return -1;
+            len += append_uint32_fixed(&name[len], v,
+                                       ctx->lc[pnum].last[ntok].token_str,
+                                       name_buffer_size - len);
             //fprintf(stderr, "Tok %d DELTA0 %0*d\n", ntok, ctx->lc[pnum].last[ntok].token_str, v);
             ctx->lc[cnum].last[ntok].token_type = N_DIGITS0;
             ctx->lc[cnum].last[ntok].token_int = v;
@@ -1113,7 +1164,7 @@ static int decode_name(name_context *ctx, char *name, int name_len) {
 
         case N_DIGITS: // [1-9][0-9]*
             if (decode_token_int(ctx, ntok, N_DIGITS, &v) < 0) return -1;
-            if (len+20 >= name_len) return -1;
+            if (len+20 >= name_buffer_size) return -1;
             len += append_uint32_var(&name[len], v);
             //fprintf(stderr, "Tok %d DIGITS %d\n", ntok, v);
             ctx->lc[cnum].last[ntok].token_type = N_DIGITS;
@@ -1124,7 +1175,7 @@ static int decode_name(name_context *ctx, char *name, int name_len) {
             if (ntok >= ctx->lc[pnum].last_ntok) return -1;
             if (decode_token_int1(ctx, ntok, N_DDELTA, &v) < 0) return -1;
             v += ctx->lc[pnum].last[ntok].token_int;
-            if (len+20 >= name_len) return -1;
+            if (len+20 >= name_buffer_size) return -1;
             len += append_uint32_var(&name[len], v);
             //fprintf(stderr, "Tok %d DELTA %d\n", ntok, v);
             ctx->lc[cnum].last[ntok].token_type = N_DIGITS;
@@ -1139,7 +1190,7 @@ static int decode_name(name_context *ctx, char *name, int name_len) {
             if (ntok >= ctx->lc[pnum].last_ntok) return -1;
             switch (ctx->lc[pnum].last[ntok].token_type) {
             case N_CHAR:
-                if (len+1 >= name_len) return -1;
+                if (len+1 >= name_buffer_size) return -1;
                 name[len++] = ctx->lc[pnum].last[ntok].token_int;
                 //fprintf(stderr, "Tok %d MATCH CHAR %c\n", ntok, ctx->lc[pnum].last[ntok].token_int);
                 ctx->lc[cnum].last[ntok].token_type = N_CHAR;
@@ -1148,7 +1199,7 @@ static int decode_name(name_context *ctx, char *name, int name_len) {
 
             case N_ALPHA:
                 if (ctx->lc[pnum].last[ntok].token_int < 0 ||
-                    len+ctx->lc[pnum].last[ntok].token_int >= name_len) return -1;
+                    len+ctx->lc[pnum].last[ntok].token_int >= name_buffer_size) return -1;
                 memcpy(&name[len],
                        &ctx->lc[pnum].last_name[ctx->lc[pnum].last[ntok].token_str],
                        ctx->lc[pnum].last[ntok].token_int);
@@ -1160,7 +1211,7 @@ static int decode_name(name_context *ctx, char *name, int name_len) {
                 break;
 
             case N_DIGITS:
-                if (len+20 >= name_len) return -1;
+                if (len+20 >= name_buffer_size) return -1;
                 len += append_uint32_var(&name[len], ctx->lc[pnum].last[ntok].token_int);
                 //fprintf(stderr, "Tok %d MATCH DIGITS %d\n", ntok, ctx->lc[pnum].last[ntok].token_int);
                 ctx->lc[cnum].last[ntok].token_type = N_DIGITS;
@@ -1168,8 +1219,11 @@ static int decode_name(name_context *ctx, char *name, int name_len) {
                 break;
 
             case N_DIGITS0:
-                if (len+ctx->lc[pnum].last[ntok].token_str >= name_len) return -1;
-                len += append_uint32_fixed(&name[len], ctx->lc[pnum].last[ntok].token_int, ctx->lc[pnum].last[ntok].token_str);
+                if (len+ctx->lc[pnum].last[ntok].token_str >= name_buffer_size) return -1;
+                len += append_uint32_fixed(&name[len],
+                                           ctx->lc[pnum].last[ntok].token_int,
+                                           ctx->lc[pnum].last[ntok].token_str,
+                                           name_buffer_size - len);
                 //fprintf(stderr, "Tok %d MATCH DIGITS %0*d\n", ntok, ctx->lc[pnum].last[ntok].token_str, ctx->lc[pnum].last[ntok].token_int);
                 ctx->lc[cnum].last[ntok].token_type = N_DIGITS0;
                 ctx->lc[cnum].last[ntok].token_int = ctx->lc[pnum].last[ntok].token_int;
@@ -1183,21 +1237,15 @@ static int decode_name(name_context *ctx, char *name, int name_len) {
 
         default: // an elided N_END
         case N_END:
-            if (len+1 >= name_len) return -1;
+            if (len+1 >= name_buffer_size) return -1;
             name[len++] = 0;
             ctx->lc[cnum].last[ntok].token_type = N_END;
 
             ctx->lc[cnum].last_name = name;
+            ctx->lc[cnum].last_name_len = len;
             ctx->lc[cnum].last_ntok = ntok;
 
-            last_context_tok *shrunk
-                = realloc(ctx->lc[cnum].last,
-                          (ntok+1) * sizeof(*ctx->lc[cnum].last));
-            if (shrunk)
-                ctx->lc[cnum].last = shrunk;
-
-            if (!ctx->lc[cnum].last)
-                return -1;
+            tok_shrink(ctx, ctx->lc[cnum].last, MAX_TOKENS, ntok+1);
 
             return len;
         }
@@ -1209,7 +1257,7 @@ static int decode_name(name_context *ctx, char *name, int name_len) {
 
 //-----------------------------------------------------------------------------
 // arith adaptive codec or static rANS 4x16pr codec
-static int arith_encode(uint8_t *in, uint64_t in_len, uint8_t *out, uint64_t *out_len, int method) {
+static int arith_encode(const uint8_t *in, uint64_t in_len, uint8_t *out, uint64_t *out_len, int method) {
     unsigned int olen = *out_len-6, nb;
     if (arith_compress_to(in, in_len, out+6, &olen, method) == NULL)
         return -1;
@@ -1223,7 +1271,7 @@ static int arith_encode(uint8_t *in, uint64_t in_len, uint8_t *out, uint64_t *ou
 
 // Returns number of bytes read from 'in' on success,
 //        -1 on failure.
-static int64_t arith_decode(uint8_t *in, uint64_t in_len, uint8_t *out, uint64_t *out_len) {
+static int64_t arith_decode(const uint8_t *in, uint64_t in_len, uint8_t *out, uint64_t *out_len) {
     unsigned int olen = *out_len;
 
     uint32_t clen;
@@ -1236,7 +1284,7 @@ static int64_t arith_decode(uint8_t *in, uint64_t in_len, uint8_t *out, uint64_t
     return clen+nb;
 }
 
-static int rans_encode(uint8_t *in, uint64_t in_len, uint8_t *out, uint64_t *out_len, int method) {
+static int rans_encode(const uint8_t *in, uint64_t in_len, uint8_t *out, uint64_t *out_len, int method) {
     unsigned int olen = *out_len-6, nb;
     if (rans_compress_to_4x16(in, in_len, out+6, &olen, method) == NULL)
         return -1;
@@ -1250,7 +1298,7 @@ static int rans_encode(uint8_t *in, uint64_t in_len, uint8_t *out, uint64_t *out
 
 // Returns number of bytes read from 'in' on success,
 //        -1 on failure.
-static int64_t rans_decode(uint8_t *in, uint64_t in_len, uint8_t *out, uint64_t *out_len) {
+static int64_t rans_decode(const uint8_t *in, uint64_t in_len, uint8_t *out, uint64_t *out_len) {
     unsigned int olen = *out_len;
 
     uint32_t clen;
@@ -1263,7 +1311,7 @@ static int64_t rans_decode(uint8_t *in, uint64_t in_len, uint8_t *out, uint64_t 
     return clen+nb;
 }
 
-static int compress(uint8_t *in, uint64_t in_len, enum name_type type,
+static int compress(const uint8_t *in, uint64_t in_len, enum name_type type,
                     int level, int use_arith,
                     uint8_t *out, uint64_t *out_len) {
     uint64_t best_sz = UINT64_MAX;
@@ -1414,7 +1462,7 @@ static int compress(uint8_t *in, uint64_t in_len, enum name_type type,
     return ret;
 }
 
-static uint64_t uncompressed_size(uint8_t *in, uint64_t in_len) {
+static uint64_t uncompressed_size(const uint8_t *in, uint64_t in_len) {
     uint32_t clen, ulen;
 
     // in[0] in part of buffer written by us
@@ -1426,7 +1474,7 @@ static uint64_t uncompressed_size(uint8_t *in, uint64_t in_len) {
     return ulen;
 }
 
-static int uncompress(int use_arith, uint8_t *in, uint64_t in_len,
+static int uncompress(int use_arith, const uint8_t *in, uint64_t in_len,
                       uint8_t *out, uint64_t *out_len) {
     uint32_t clen;
     var_get_u32(in, in+in_len, &clen);
@@ -1446,7 +1494,7 @@ static int uncompress(int use_arith, uint8_t *in, uint64_t in_len,
  * Returns a malloced buffer holding compressed data of size *out_len,
  *         or NULL on failure
  */
-uint8_t *tok3_encode_names(char *blk, int len, int level, int use_arith,
+uint8_t *tok3_encode_names(const char *blk, int len, int level, int use_arith,
                            int *out_len, int *last_start_p) {
     int last_start = 0, i, j, nreads;
 
@@ -1497,7 +1545,6 @@ uint8_t *tok3_encode_names(char *blk, int len, int level, int use_arith,
             return NULL;
         }
 
-        blk[i] = '\0';
         // try both 0 and 1 and pick best?
         if (encode_name(ctx, &blk[j], i-j, 1) < 0) {
             free_context(ctx);
@@ -1662,7 +1709,7 @@ uint8_t *tok3_encode_names(char *blk, int len, int level, int use_arith,
 }
 
 // Deprecated interface; to remove when we next to an ABI breakage
-uint8_t *encode_names(char *blk, int len, int level, int use_arith,
+uint8_t *encode_names(const char *blk, int len, int level, int use_arith,
                       int *out_len, int *last_start_p) {
     return tok3_encode_names(blk, len, level, use_arith, out_len,
                              last_start_p);
@@ -1674,7 +1721,7 @@ uint8_t *encode_names(char *blk, int len, int level, int use_arith,
  *
  * Returns NULL on failure.
  */
-uint8_t *tok3_decode_names(uint8_t *in, uint32_t sz, uint32_t *out_len) {
+uint8_t *tok3_decode_names(const uint8_t *in, uint32_t sz, uint32_t *out_len) {
     if (sz < 9)
         return NULL;
 
@@ -1832,6 +1879,6 @@ uint8_t *tok3_decode_names(uint8_t *in, uint32_t sz, uint32_t *out_len) {
 }
 
 // Deprecated interface; to remove when we next to an ABI breakage
-uint8_t *decode_names(uint8_t *in, uint32_t sz, uint32_t *out_len) {
+uint8_t *decode_names(const uint8_t *in, uint32_t sz, uint32_t *out_len) {
     return tok3_decode_names(in, sz, out_len);
 }

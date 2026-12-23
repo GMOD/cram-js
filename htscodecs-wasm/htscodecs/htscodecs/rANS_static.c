@@ -72,7 +72,7 @@
  */
 
 static
-unsigned char *rans_compress_O0(unsigned char *in, unsigned int in_size,
+unsigned char *rans_compress_O0(const unsigned char *in, unsigned int in_size,
                                 unsigned int *out_size) {
     unsigned char *out_buf = malloc(1.05*in_size + 257*257*3 + 9);
     unsigned char *cp, *out_end;
@@ -218,11 +218,11 @@ typedef struct {
 } ari_decoder;
 
 static
-unsigned char *rans_uncompress_O0(unsigned char *in, unsigned int in_size,
+unsigned char *rans_uncompress_O0(const unsigned char *in, unsigned int in_size,
                                   unsigned int *out_size) {
     /* Load in the static tables */
-    unsigned char *cp = in + 9;
-    unsigned char *cp_end = in + in_size;
+    const unsigned char *cp = in + 9;
+    const unsigned char *cp_end = in + in_size;
     const uint32_t mask = (1u << TF_SHIFT)-1;
     int i, j, rle;
     unsigned int x, y;
@@ -384,7 +384,7 @@ unsigned char *rans_uncompress_O0(unsigned char *in, unsigned int in_size,
 }
 
 static
-unsigned char *rans_compress_O1(unsigned char *in, unsigned int in_size,
+unsigned char *rans_compress_O1(const unsigned char *in, unsigned int in_size,
                                 unsigned int *out_size) {
     unsigned char *out_buf = NULL, *out_end, *cp;
     unsigned int tab_size, rle_i, rle_j;
@@ -595,12 +595,21 @@ unsigned char *rans_compress_O1(unsigned char *in, unsigned int in_size,
     return out_buf;
 }
 
+// 16-bit entries halve the order-1 table, which helps on AArch64 when many
+// symbols are in use.  On x86 they are slower: imul/sub can no longer take
+// the 32-bit table entry as a memory operand, so each field needs its own load.
+#if defined(__aarch64__)
+typedef RansDecSymbol RansDecSymbolO1;
+#else
+typedef RansDecSymbol32 RansDecSymbolO1;
+#endif
+
 static
-unsigned char *rans_uncompress_O1(unsigned char *in, unsigned int in_size,
+unsigned char *rans_uncompress_O1(const unsigned char *in, unsigned int in_size,
                                   unsigned int *out_size) {
     /* Load in the static tables */
-    unsigned char *cp = in + 9;
-    unsigned char *ptr_end = in + in_size;
+    const unsigned char *cp = in + 9;
+    const unsigned char *ptr_end = in + in_size;
     int i, j = -999, rle_i, rle_j;
     unsigned int x;
     unsigned int out_sz, in_sz;
@@ -631,13 +640,13 @@ unsigned char *rans_uncompress_O1(unsigned char *in, unsigned int in_size,
 #endif
 
     // Allocate decoding lookup tables
-    RansDecSymbol32 (*syms)[256];
+    RansDecSymbolO1 (*syms)[256];
     uint8_t *mem = htscodecs_tls_calloc(256, sizeof(ari_decoder)
                                         + sizeof(*syms));
     if (!mem)
         return NULL;
     ari_decoder *const D = (ari_decoder *)mem;
-    syms = (RansDecSymbol32 (*)[256])(mem + 256*sizeof(ari_decoder));
+    syms = (RansDecSymbolO1 (*)[256])(mem + 256*sizeof(ari_decoder));
     int16_t map[256], map_i = 0;
     
     memset(map, -1, 256*sizeof(*map));
@@ -680,7 +689,8 @@ unsigned char *rans_uncompress_O1(unsigned char *in, unsigned int in_size,
             if (unlikely(!F))
                 F = TOTFREQ;
 
-            RansDecSymbolInit32(&syms[m_i][j], C, F);
+            syms[m_i][j].start = C;
+            syms[m_i][j].freq = F;
 
             /* Build reverse lookup table */
             //if (!D[i].R) D[i].R = (unsigned char *)malloc(TOTFREQ);
@@ -725,7 +735,7 @@ unsigned char *rans_uncompress_O1(unsigned char *in, unsigned int in_size,
             map[i] = 0;
 
     RansState rans0, rans1, rans2, rans3;
-    uint8_t *ptr = cp;
+    const uint8_t *ptr = cp;
     if (cp > ptr_end - 16) goto cleanup; // Not enough input bytes left
     RansDecInit(&rans0, &ptr); if (rans0 < RANS_BYTE_L) goto cleanup;
     RansDecInit(&rans1, &ptr); if (rans1 < RANS_BYTE_L) goto cleanup;
@@ -770,7 +780,7 @@ unsigned char *rans_uncompress_O1(unsigned char *in, unsigned int in_size,
         out_buf[i4[2]] = cc2;
         out_buf[i4[3]] = cc3;
 
-        RansDecSymbol32 s[4] = {
+        RansDecSymbolO1 s[4] = {
             syms[l0][cc0],
             syms[l1][cc1],
             syms[l2][cc2],
@@ -826,7 +836,7 @@ unsigned char *rans_uncompress_O1(unsigned char *in, unsigned int in_size,
 /*-----------------------------------------------------------------------------
  * Simple interface to the order-0 vs order-1 encoders and decoders.
  */
-unsigned char *rans_compress(unsigned char *in, unsigned int in_size,
+unsigned char *rans_compress(const unsigned char *in, unsigned int in_size,
                              unsigned int *out_size, int order) {
     if (in_size > INT_MAX) {
         *out_size = 0;
@@ -838,7 +848,7 @@ unsigned char *rans_compress(unsigned char *in, unsigned int in_size,
         : rans_compress_O0(in, in_size, out_size);
 }
 
-unsigned char *rans_uncompress(unsigned char *in, unsigned int in_size,
+unsigned char *rans_uncompress(const unsigned char *in, unsigned int in_size,
                                unsigned int *out_size) {
     /* Both rans_uncompress functions need to be able to read at least 9
        bytes. */
