@@ -42,6 +42,8 @@ jobs:
       - run: pnpm check:wasm
       - run: pnpm test --run
       - run: pnpm test:pack
+      - run: pnpm exec playwright install --with-deps chromium firefox webkit
+      - run: pnpm test:browser
 
   publish:
     name: Publish to npm

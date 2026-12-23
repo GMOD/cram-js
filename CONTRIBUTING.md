@@ -30,7 +30,14 @@ docker run --rm -v "$PWD":/src -w /src/htscodecs-wasm \
 ```
 
 `dist/cram-bundle.js` is the standalone browser build the README points
-`<script>`-tag consumers at. Keep it, although no file in this repo imports it.
+`<script>`-tag consumers at. Keep it: only `pnpm test:browser` loads it here.
+
+`pnpm test:browser` decodes a CRAM with that bundle in Chromium, Firefox and
+WebKit, with and without the worker pool, and compares the records with node's.
+It needs a `pnpm build` first and the browsers from
+`pnpm exec playwright install chromium firefox webkit`. Outside CI it skips a
+browser that won't launch. These are current browsers, so it does not check the
+minimum versions in the README.
 
 `docs/img/dataflow.svg` is generated from `docs/img/dataflow.dot` and committed,
 since GitHub does not render DOT. If you edit the `.dot`, re-render it in the
