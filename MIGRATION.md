@@ -6,6 +6,15 @@ earlier entry says so.
 
 All coordinates are 0-based half-open.
 
+## v14 → v15: browsers need WebAssembly SIMD
+
+The minimum browsers are now Safari 16.4 (macOS and iOS), Chrome and Edge 91,
+and Firefox 89. The codecs are compiled with WebAssembly SIMD and there is no
+scalar fallback, so an older browser rejects the wasm module and queries fail.
+Stay on v14 if you support one.
+
+No API changed.
+
 ## v13 → v14: a record is a view onto its slice's columns
 
 `CramRecord` no longer holds its fields. The decoder writes every per-record

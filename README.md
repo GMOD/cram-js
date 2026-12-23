@@ -9,7 +9,7 @@ Read CRAM files in node or the browser.
   including fqzcomp and tok3.
 - The codecs are the htscodecs C library that samtools uses, compiled to
   WebAssembly and inlined in the bundle, so there is no `.wasm` file to serve.
-- Browsers need WebAssembly SIMD: Safari 16.4, Chrome 91, Firefox 89 or later.
+- Browsers need WebAssembly SIMD; see [Browser support](#browser-support).
 - Golomb and Golomb-Rice, which only v2 files use, are not implemented.
 
 ```bash
@@ -113,6 +113,18 @@ In a browser, slices decode on a worker pool by default. Pass
 `useSliceWorkerPool: false` to turn it off, or `numSliceWorkers` to set its size
 ([workers.md](docs/workers.md)). [optimizations.md](docs/optimizations.md)
 explains where a query spends its time.
+
+## Browser support
+
+| Browser                  | Minimum version |
+| ------------------------ | --------------- |
+| Safari, on macOS and iOS | 16.4            |
+| Chrome and Edge          | 91              |
+| Firefox                  | 89              |
+
+These are the first versions with WebAssembly SIMD, which the decoder requires
+since v15. There is no fallback: an older browser rejects the wasm module, so
+queries fail. For older browsers, stay on v14.
 
 ## Script tag
 
