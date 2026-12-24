@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest'
 
 import CraiIndex from '../src/craiIndex.ts'
-import { IndexedCramFile } from '../src/index.ts'
+import { parseTagData } from '../src/cramFile/slice/decodeRecord.ts'
+import { CramMalformedError, IndexedCramFile } from '../src/index.ts'
 import { testDataFile } from './lib/util.ts'
 
 import type { CramRecord } from '../src/index.ts'
@@ -123,4 +124,18 @@ test('decodeTags: false decodes a file whose tags read the core block', async ()
   expect(withTags.some(r => r.getTag('XA') !== undefined)).toBe(true)
   expect(withoutTags.map(fields)).toEqual(withTags.map(fields))
   expect(tagged(withoutTags)).toHaveLength(0)
+})
+
+// The element count is the file's word, so a corrupt one used to size the array:
+// one flipped byte gave a loop over up to 2^32 elements that are not there.
+test.each([
+  ['c', [1, 2, 3, 4]],
+  ['S', [1, 0, 2, 0]],
+  ['f', [0, 0, 128, 63]],
+])('a B array of %s holds only as many elements as its bytes', (type, data) => {
+  const count = data.length / { c: 1, S: 2, f: 4 }[type]!
+  const tag = (n: number) =>
+    parseTagData('B', new Uint8Array([type.charCodeAt(0), n, 0, 0, 0, ...data]))
+  expect(tag(count)).toHaveLength(count)
+  expect(() => tag(count + 1)).toThrow(CramMalformedError)
 })

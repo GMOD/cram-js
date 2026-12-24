@@ -79,12 +79,32 @@ function readFloat32LE(b: Uint8Array, o: number) {
   return floatScratch[0]!
 }
 
+const B_ARRAY_ELEMENT_BYTES: Record<string, number | undefined> = {
+  c: 1,
+  C: 1,
+  s: 2,
+  S: 2,
+  i: 4,
+  I: 4,
+  f: 4,
+}
+
 function parseTagValueArray(buffer: Uint8Array) {
   const arrayType = String.fromCharCode(buffer[0]!)
   const length = readUint32LE(buffer, 1)
+  const dataOffset = 5
+  const elementBytes = B_ARRAY_ELEMENT_BYTES[arrayType]
+  if (elementBytes === undefined) {
+    throw new CramMalformedError(`unknown B-array element type ${arrayType}`)
+  }
+  // a corrupt count can claim up to 2^32 elements
+  if (dataOffset + length * elementBytes > buffer.length) {
+    throw new CramMalformedError(
+      `B-array tag declares ${length} elements of type ${arrayType} but holds ${buffer.length - dataOffset} bytes`,
+    )
+  }
 
   const array: number[] = new Array(length)
-  const dataOffset = 5
 
   if (arrayType === 'c') {
     for (let i = 0; i < length; i++) {
@@ -110,12 +130,10 @@ function parseTagValueArray(buffer: Uint8Array) {
     for (let i = 0; i < length; i++) {
       array[i] = readUint32LE(buffer, dataOffset + i * 4)
     }
-  } else if (arrayType === 'f') {
+  } else {
     for (let i = 0; i < length; i++) {
       array[i] = readFloat32LE(buffer, dataOffset + i * 4)
     }
-  } else {
-    throw new CramMalformedError(`unknown B-array element type ${arrayType}`)
   }
 
   return array
