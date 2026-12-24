@@ -23,6 +23,9 @@ const NAME = 'embedref#embedded.tmp.cram'
 // span, and so the embedded block, at the end of the contig.
 const OVERHANG = 'overhang#embedded.tmp.cram'
 
+// Written with `embed_ref=2` and no reference to hand.
+const STALE_MD = 'embedref#stalemd.tmp.cram'
+
 // The hts-specs fixtures that embed their reference. Their snapshots once
 // recorded no bases for any of their 131,758 mapped reads, so they are held to
 // samtools here rather than only to themselves.
@@ -83,6 +86,30 @@ describe.skipIf(!samtoolsAvailable())('an embedded reference', () => {
       )
       expect(records.filter(r => !r.isSegmentUnmapped()).length).toBe(6)
       expect(decoded(records)).toEqual(expected())
+    },
+  )
+
+  // The first read's MD tag covers 8 of its 1300 bases, and samtools ends the
+  // reference it builds from the reads (embed_ref=2) before that read does. The
+  // encoder read N past there, so asking the callback instead, or giving up on
+  // the embedded bases without one, gets the whole slice wrong.
+  test.each([
+    ['no callback', undefined],
+    [
+      'a callback',
+      async (_id: number, start: number, end: number) =>
+        'A'.repeat(end - start),
+    ],
+  ])(
+    'covers a read outrunning it, given %s',
+    async (_, fetchReferenceSequence) => {
+      const records = await open(
+        { fetchReferenceSequence },
+        STALE_MD,
+      ).getRecordsForRange(0, 0, 3000)
+      expect(decoded(records)).toEqual(
+        alignments(`test/data/${STALE_MD}`, 'embedchr'),
+      )
     },
   )
 

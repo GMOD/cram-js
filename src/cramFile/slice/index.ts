@@ -386,12 +386,15 @@ export default class CramSlice<T extends CramRecord = CramRecord> {
    * `known`, if it covers `[start, end)` of its reference, stretched to `end`.
    * A slice's declared span stops at the `@SQ` length while its reads may
    * overhang it, and CRAM reads the reference past the end as N (CRAMv3 §11),
-   * so a region reaching the end of the contig covers everything after it.
+   * so a region reaching the end of the contig covers everything after it. An
+   * embedded reference covers everything after it too: the reads were encoded
+   * against it, and htslib reads N past its end.
    */
   private async coverWith(
     known: KnownRegion,
     start: number,
     end: number,
+    embedded: boolean,
     opts?: ReadOpts,
   ) {
     if (known.start > start) {
@@ -400,7 +403,9 @@ export default class CramSlice<T extends CramRecord = CramRecord> {
     if (known.end >= end) {
       return known
     }
-    const length = (await this.file.getReferenceInfo(opts))[known.seqId]?.length
+    const length = embedded
+      ? known.end
+      : (await this.file.getReferenceInfo(opts))[known.seqId]?.length
     return length !== undefined && known.end >= length
       ? { ...known, end, seq: known.seq.padEnd(end - known.start, 'N') }
       : undefined
@@ -519,7 +524,13 @@ export default class CramSlice<T extends CramRecord = CramRecord> {
         // reference in all but the odd file whose records reach outside it
         const region =
           (known?.seqId === seqId
-            ? await this.coverWith(known, span.start, span.end, opts)
+            ? await this.coverWith(
+                known,
+                span.start,
+                span.end,
+                header.refBaseBlockId >= 0,
+                opts,
+              )
             : undefined) ??
           (await this.fetchReference(seqId, span.start, span.end, opts)) ??
           (compressionScheme.referenceRequired
