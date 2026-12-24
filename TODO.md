@@ -13,22 +13,18 @@ Numbers below were measured on this repo around v8.7.0, except the arena ones,
 taken at v13.3.0 with `scripts/arena-columns.ts`. Read the method note at the
 bottom before trusting or re-running them.
 
-## Cache containers and compression schemes across queries
+## Share containers across queries
 
-`getContainerAtPosition` and `getSlice` construct fresh objects on every call.
-So even a query served entirely from `featureCache` re-reads the container
-header and re-parses the compression header block, and reads each slice's bytes
-again to get at its header. For a 6-slice warm query on SRR396637 that is 6
-containers and 6 compression schemes, plus the slices' 2.5 MB. On a local file
-all of that is cheap; over HTTP the byte-range cache answers the repeat reads,
-but the parse happens regardless.
+Low value. A query served from `featureCache` reads nothing, and a pan re-reads
+nothing unless it reaches a new slice in a container it has already opened. Then
+it reads that container's headers again: 2 reads and 1 KB per step on ce#1000,
+which packs about five slices to a container. htslib writes one by default, and
+the 200x and 30x files we panned repeated no read.
 
-`getRecordsForRange` already shares containers across the slices of one query,
-and `test/redundantReads.test.ts` checks that it does. Sharing them across
-queries is still open. A container's memos are reference-counted
+`getRecordsForRange` shares containers across the slices of one query
+(`test/redundantReads.test.ts`). A container's memos are reference-counted
 ([ADR 0003](docs/adr/0003-abortsignal-on-the-read-path.md)), so a file-level
-cache can share them between queries, but it needs a bound on how many
-containers it retains.
+cache could share them between queries, given a bound on how many it retains.
 
 ## Measure what a cancelled CRAM navigation abandons
 
