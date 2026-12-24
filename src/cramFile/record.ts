@@ -407,10 +407,12 @@ function decodeReadSequenceString(
         }
         // H (hard clip), P (padding): do nothing
       } else {
-        // put down a chunk of reference up to the next read feature
+        // put down a chunk of reference up to the next read feature. A feature
+        // behind the bases already emitted gets an empty chunk, not a negative
+        // end, which slice counts from the end of the region
         const chunk = refRegion.seq.slice(
           regionPos,
-          regionPos + pos[i]! - bases.length,
+          regionPos + Math.max(pos[i]! - bases.length, 0),
         )
         bases += chunk
         regionPos += chunk.length

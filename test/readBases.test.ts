@@ -65,6 +65,19 @@ test('throws rather than hanging on two features at one read position', () => {
   expect(() => record.getReadBases()).toThrow(/seems malformed/)
 })
 
+// The insertion covers read bases 0-2, so nothing can sit at base 1. The step
+// back became a negative slice end, which counts from the end of the region:
+// most of the reference went into the read, 11 bases of a 10-base read here.
+test('throws on a feature inside the bases of the one before it', () => {
+  const features: ReadFeature[] = [
+    { code: 'I', data: 'GGG', pos: 0, refPos: 101 },
+    { code: 'X', data: 0, pos: 1, refPos: 102, sub: 'T' },
+  ]
+  expect(() => makeRecord(features, 7).getReadBases()).toThrow(
+    /seems malformed/,
+  )
+})
+
 test('throws rather than hanging when the reference region falls short', () => {
   // a deletion claims 5 reference bases on top of the read's own 10, which a
   // region sized from the record's lengthOnRef of 10 cannot supply — read
