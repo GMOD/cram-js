@@ -2,6 +2,7 @@ import { BlobFile } from 'generic-filehandle2'
 import { expect, test } from 'vitest'
 
 import CraiIndex from '../src/craiIndex.ts'
+import { IndexedCramFile } from '../src/index.ts'
 import { testDataFile } from './lib/util.ts'
 
 // .crai text is parsed digit-by-digit in a hand-rolled loop for speed, so the
@@ -242,6 +243,28 @@ test('finds a long slice that starts well before the query', async () => {
   )
   const hits = await index.getEntriesForRange(0, 9500, 9600)
   expect(hits.map(h => h.containerStart)).toEqual([100, 400])
+})
+
+// samtools writes the span of an unplaced slice as 1 or as 0, depending on the
+// file. `getRecordsForRange(-1, -1, end)` is the documented way to reach the
+// reads in one, and it found nothing where the span was 0.
+test.each([0, 1])(
+  'unplaced reads are found at an index span of %i',
+  async span => {
+    const cram = new IndexedCramFile({
+      cramFilehandle: testDataFile('ce#unmap.tmp.cram'),
+      index: indexFromText(`-1\t0\t${span}\t102\t181\t257\n`),
+    })
+    const records = await cram.getRecordsForRange(-1, -1, 100)
+    expect(records).toHaveLength(6)
+    expect(await cram.getRecordsForRange(-1, 0, 100)).toEqual([])
+  },
+)
+
+// SAM allows a POS beside an RNAME of `*`, and samtools indexes those reads by it
+test('an unplaced slice whose reads have positions keeps its span', async () => {
+  const index = indexFromText('-1\t5\t40\t102\t181\t257\n')
+  expect(await index.getEntriesForRange(-1, 20, 30)).toHaveLength(1)
 })
 
 test('returns entries in index order, with no lower bound to find', async () => {

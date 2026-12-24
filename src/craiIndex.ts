@@ -287,7 +287,10 @@ export default class CraiIndex {
       }
       // the lower bound is only as tight as the longest span on the reference,
       // so each candidate still gets the real overlap test
-      if (entry.start + entry.span > queryStart) {
+      // samtools gives a slice of unplaced reads with no position a span of 0
+      // or 1, depending on the file
+      const span = seqId === -1 ? Math.max(entry.span, 1) : entry.span
+      if (entry.start + span > queryStart) {
         overlapping.push(entry)
       }
     }
