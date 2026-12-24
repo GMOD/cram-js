@@ -223,23 +223,13 @@ function countBlockReferences(
   compressionScheme: CramContainerCompressionScheme,
 ) {
   const counts = new Map<number, number>()
-  const walk = (enc: CramEncoding | undefined) => {
-    if (!enc) {
-      return
-    }
-    if (enc.codecId === 1 || enc.codecId === 5) {
-      const id = enc.parameters.blockContentId
+  for (const enc of [
+    ...Object.values(compressionScheme.dataSeriesEncoding),
+    ...Object.values(compressionScheme.tagEncoding),
+  ]) {
+    for (const id of externalBlockIds(enc)) {
       counts.set(id, (counts.get(id) ?? 0) + 1)
-    } else if (enc.codecId === 4) {
-      walk(enc.parameters.lengthsEncoding)
-      walk(enc.parameters.valuesEncoding)
     }
-  }
-  for (const enc of Object.values(compressionScheme.dataSeriesEncoding)) {
-    walk(enc)
-  }
-  for (const enc of Object.values(compressionScheme.tagEncoding)) {
-    walk(enc)
   }
   return counts
 }
