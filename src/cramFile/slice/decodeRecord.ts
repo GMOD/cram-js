@@ -24,7 +24,10 @@ import {
   S_TAG_START,
   S_TEMPLATE_SIZE,
 } from '../decodedSlice.ts'
-import { readQualityScores } from '../qualityColumn.ts'
+import {
+  readFeatureQualityScores,
+  readQualityScores,
+} from '../qualityColumn.ts'
 import { NEXT_UNKNOWN, type ReadFeature } from '../record.ts'
 import { TAG_CHAR, TAG_NUMBER } from '../tagColumn.ts'
 import { decodeUtf8, readNullTerminatedStringFromBuffer } from '../util.ts'
@@ -508,6 +511,7 @@ export default function decodeRecord(
   if (!(flags & Constants.BAM_FUNMAP)) {
     // reading read features
     const encodedFeatureCount = bd.FN()
+    const payloadStart = arena.payloadLength
     lengthOnRef = readLength
     if (encodedFeatureCount) {
       readFeatureStart = arena.length
@@ -526,6 +530,14 @@ export default function decodeRecord(
 
     if (cramFlags & Constants.CRAM_FLAG_PRESERVE_QUAL_SCORES) {
       qualityStart = readQualityScores(qualityColumn, readLength, bd.QS)
+    } else if (readFeatureCount) {
+      qualityStart = readFeatureQualityScores(
+        qualityColumn,
+        readLength,
+        arena,
+        readFeatureStart,
+        payloadStart,
+      )
     }
   } else if (!(cramFlags & Constants.CRAM_FLAG_NO_SEQ)) {
     // a '*' record carries neither bases nor scores, and CramRecord.qualityScores

@@ -137,7 +137,8 @@ further down this file; the deltas record what the change was worth.)
 When QS is a plain external block, the column **is** the block, because the
 block already stores the scores end to end in record order. The decoder copies
 nothing, and reading a record's scores is cursor arithmetic. Other QS encodings
-decode into a growable column, which the slice trims when it finishes.
+decode into a growable column, which the slice trims when it finishes, and so
+does a slice whose reads store their scores in read features.
 
 `record.qualityScores` still returns a `Uint8Array`. The getter builds the view
 on demand, so the record retains no view. If you are reading scores per base,

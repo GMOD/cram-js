@@ -310,7 +310,7 @@ Each returns a `boolean`.
 | `hasNextPosition()`           | the file records the next segment's position         |
 | `isDetached()`                | CRAM: the record stores its mate information itself  |
 | `hasMateDownStream()`         | CRAM: the mate is later in the same slice            |
-| `isPreservingQualityScores()` | CRAM: the file kept per-base qualities for this read |
+| `isPreservingQualityScores()` | CRAM: qualities are stored outside the read features |
 | `isUnknownBases()`            | CRAM: the file stored no bases for this read         |
 
 ## `Mismatch`
