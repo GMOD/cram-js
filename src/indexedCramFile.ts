@@ -34,6 +34,22 @@ interface SliceLocation {
   span?: number
 }
 
+/**
+ * `entries` with each slice once, under its first entry. The index lists a
+ * multi-reference slice once per run of reads on one reference, so a slice that
+ * alternates between references has several entries for the same one.
+ */
+function uniqueSlices(entries: Slice[]) {
+  const slices = new Map<string, Slice>()
+  for (const entry of entries) {
+    const key = `${entry.containerStart}:${entry.sliceStart}:${entry.sliceBytes}`
+    if (!slices.has(key)) {
+      slices.set(key, entry)
+    }
+  }
+  return [...slices.values()]
+}
+
 export interface CramIndexLike {
   getEntriesForRange: (
     seqId: number,
@@ -142,10 +158,12 @@ export default class IndexedCramFile<T extends CramRecord = CramRecord> {
 
     // the .crai index downloads lazily here on first query; thread onProgress so
     // its download streams under the same bar, ahead of the slice data below
-    const slices = await this.index.getEntriesForRange(seq, start, end, {
-      onProgress,
-      signal,
-    })
+    const slices = uniqueSlices(
+      await this.index.getEntriesForRange(seq, start, end, {
+        onProgress,
+        signal,
+      }),
+    )
 
     let totalBytes = 0
     for (const slice of slices) {
@@ -210,20 +228,7 @@ export default class IndexedCramFile<T extends CramRecord = CramRecord> {
         }
       }
       const mateBlocks = await Promise.all(matePromises)
-      // Dedupe slices by their identifying triple. Earlier this used
-      // Slice.toString(), but Slice is a plain interface — every value
-      // stringified to "[object Object]", silently collapsing all mate
-      // slices to one. slice.getRecords() caches internally, so we don't
-      // need our own cache layer here.
-      const uniqueMateSlices = new Map<string, Slice>()
-      for (const s of mateBlocks.flat()) {
-        uniqueMateSlices.set(
-          `${s.containerStart}:${s.sliceStart}:${s.sliceBytes}`,
-          s,
-        )
-      }
-
-      const mateFeatPromises = [...uniqueMateSlices.values()].map(c =>
+      const mateFeatPromises = uniqueSlices(mateBlocks.flat()).map(c =>
         // `opts`, not just the signal: a mate slice decodes under the same
         // options as the rest of the query. `{ signal }` gave the mates tags a
         // caller had declined, and since `decodeTags` is part of the slice cache
