@@ -1,3 +1,4 @@
+import Constants from './cramFile/constants.ts'
 import CramFile from './cramFile/index.ts'
 import { type DecodeOptions } from './cramFile/record.ts'
 import { CramMalformedError } from './errors.ts'
@@ -21,6 +22,23 @@ function requireReadName(record: CramRecord): string {
     throw new CramMalformedError('readName undefined')
   }
   return name
+}
+
+const ENDS = Constants.BAM_FREAD1 | Constants.BAM_FREAD2
+const NOT_PRIMARY = Constants.BAM_FSECONDARY | Constants.BAM_FSUPPLEMENTARY
+
+// Which end of a pair an alignment is and where it starts, as one number
+function endAt(end: number, start: number) {
+  return start * 256 + end
+}
+
+function addToSet(sets: Map<string, Set<number>>, name: string, value: number) {
+  const set = sets.get(name)
+  if (set) {
+    set.add(value)
+  } else {
+    sets.set(name, new Set([value]))
+  }
 }
 
 /** where a slice is, as a `.crai` entry records it */
@@ -198,25 +216,59 @@ export default class IndexedCramFile<T extends CramRecord = CramRecord> {
     let ret: T[] = sliceResults.flat()
     if (viewAsPairs) {
       const readNameCounts = new Map<string, number>()
+      // which of read1 and read2 a name's primary alignments held are
+      const primaryEnds = new Map<string, number>()
+      // the secondary alignments held, by name
+      const secondaries = new Map<string, Set<number>>()
       const seenUniqueIds = new Set<number>()
       for (const read of ret) {
         const name = requireReadName(read)
         readNameCounts.set(name, (readNameCounts.get(name) ?? 0) + 1)
+        const end = read.flags & ENDS
+        const kind = read.flags & NOT_PRIMARY
+        if (kind === 0) {
+          primaryEnds.set(name, (primaryEnds.get(name) ?? 0) | end)
+        } else if (kind === Constants.BAM_FSECONDARY) {
+          addToSet(secondaries, name, endAt(end, read.start))
+        }
         seenUniqueIds.add(read.uniqueId)
       }
-      const unmatedReadNames = new Set(
-        [...readNameCounts].filter(([, count]) => count === 1).map(([k]) => k),
-      )
+      // A name can have several records and still lack a mate: a supplementary
+      // alignment beside its own primary one, or beside the mate's. The mate is
+      // the other end's primary alignment or, for a secondary alignment of a
+      // pair that maps to several places, the secondary one at the mate
+      // position. A read that does not say which end it is has a mate if another
+      // record has its name.
+      //
+      // SYNC: ~/src/gmod/bam-js/src/bamFile.ts fetchPairs
+      const isMateMissing = (name: string, mateEnd: number, read: T) =>
+        (mateEnd === Constants.BAM_FREAD1 ||
+          mateEnd === Constants.BAM_FREAD2) &&
+        !((primaryEnds.get(name) ?? 0) & mateEnd) &&
+        !(
+          read.isSecondary() &&
+          read.nextSequenceId === seq &&
+          secondaries.get(name)?.has(endAt(mateEnd, read.nextStart))
+        )
+      // The mates to accept for a name with several records. Any record will do
+      // for a name with one, but reads that all share a name would bring in each
+      // other.
+      const wanted = new Map<string, Set<number>>()
       const matePromises = []
       for (const cramRecord of ret) {
         const name = requireReadName(cramRecord)
+        const alone = readNameCounts.get(name) === 1
+        const mateEnd = ENDS - (cramRecord.flags & ENDS)
         if (
-          unmatedReadNames.has(name) &&
+          (alone || isMateMissing(name, mateEnd, cramRecord)) &&
           cramRecord.hasNextPosition() &&
           (cramRecord.nextSequenceId === seq
             ? Math.abs(cramRecord.start - cramRecord.nextStart) < maxInsertSize
             : pairAcrossChr)
         ) {
+          if (!alone) {
+            addToSet(wanted, name, endAt(mateEnd, cramRecord.nextStart))
+          }
           matePromises.push(
             this.index.getEntriesForRange(
               cramRecord.nextSequenceId,
@@ -238,8 +290,11 @@ export default class IndexedCramFile<T extends CramRecord = CramRecord> {
           for (const feature of feats) {
             const name = requireReadName(feature)
             if (
-              unmatedReadNames.has(name) &&
-              !seenUniqueIds.has(feature.uniqueId)
+              !seenUniqueIds.has(feature.uniqueId) &&
+              (readNameCounts.get(name) === 1 ||
+                wanted
+                  .get(name)
+                  ?.has(endAt(feature.flags & ENDS, feature.start)))
             ) {
               mateRecs.push(feature)
             }
