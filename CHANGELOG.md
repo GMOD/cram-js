@@ -1,3 +1,28 @@
+## [15.0.1](https://github.com/GMOD/cram-js/compare/v15.0.0...v15.0.1) (2026-12-26)
+
+### Bug Fixes
+
+- Unplaced reads are found where the index gives their slice a span of 0 ([1ef17d6](https://github.com/GMOD/cram-js/commit/1ef17d6720ff4651186f339dd7f81b6de49aad24))
+- An embedded reference still covers its slice when a read outruns it ([3182081](https://github.com/GMOD/cram-js/commit/3182081057204b5ed93554d08cf9b7e6bc987f2b))
+- A corrupt B-array count is an error rather than a hang ([8226270](https://github.com/GMOD/cram-js/commit/8226270ea58d07f2e99eaccfc8923eec0516e637))
+- Overlapping read features are malformed on short reads too ([f977836](https://github.com/GMOD/cram-js/commit/f977836a74bda8348e8e19eea2479e3432edbdde))
+- A slice the index lists several times is queried once ([84f0800](https://github.com/GMOD/cram-js/commit/84f0800fd0d76e6397393d042d1e06f0d54538db))
+- Qualities stored in read features are returned ([ca41e4a](https://github.com/GMOD/cram-js/commit/ca41e4a14efb8e3dfce06478f41347fb5f4010ae))
+- ViewAsPairs fetches the mate of a read with a supplementary alignment ([7c0a776](https://github.com/GMOD/cram-js/commit/7c0a776eff8049bc773c9084afd9a53891150f58))
+
+### Chores
+
+- Rebuild the inlined slice worker ([0e642c0](https://github.com/GMOD/cram-js/commit/0e642c0e4176319434c552b8ba1c5c05b68bb6ee))
+- Rebuild the inlined slice worker ([5570ef0](https://github.com/GMOD/cram-js/commit/5570ef0f43cb6d4a1d8d322bde1381f0ceea99a1))
+
+### Documentation
+
+- A cached query reads nothing, so sharing containers is low value ([8007228](https://github.com/GMOD/cram-js/commit/8007228860b5cd8eb1a313ecb91cbdca9b043e50))
+
+### Refactoring
+
+- Count block references with the encoding walk canSkipTags uses ([ddcf0f1](https://github.com/GMOD/cram-js/commit/ddcf0f1eed3e11abecddb3b781eeadff2cf78c1a))
+
 ## [15.0.0](https://github.com/GMOD/cram-js/compare/v14.7.1...v15.0.0) (2026-12-23)
 
 ### Bug Fixes
