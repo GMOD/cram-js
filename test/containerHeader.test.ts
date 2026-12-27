@@ -1,7 +1,7 @@
-import crc32 from 'crc/calculators/crc32'
 import { BlobFile, LocalFile } from 'generic-filehandle2'
 import { expect, test } from 'vitest'
 
+import { crc32 } from '../src/crc32.ts'
 import { CramFile, CramMalformedError } from '../src/index.ts'
 
 import type {
@@ -78,7 +78,7 @@ function syntheticFile(landmarks: number[], trailing: number, crc = true) {
     ...itf8(landmarks.length),
     ...landmarks.flatMap(l => itf8(l)),
   ]
-  const recorded = crc ? crc32(new Uint8Array(header)) >>> 0 : 0
+  const recorded = crc ? crc32(new Uint8Array(header)) : 0
   header.push(
     recorded & 0xff,
     (recorded >> 8) & 0xff,

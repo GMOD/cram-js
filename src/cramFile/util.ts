@@ -1,4 +1,4 @@
-import md5 from 'md5'
+import { md5 } from '../md5.ts'
 
 // Default TextDecoder (utf-8) is faster than 'latin1' in V8 and works
 // identically on the ASCII content CRAM stores here (read names, sequence
@@ -147,5 +147,9 @@ export function parseItem<T>(
   }
 }
 export function sequenceMD5(seq: string) {
-  return md5(seq.toUpperCase().replaceAll(/[^\u0021-\u007e]/g, ''))
+  return md5(
+    new TextEncoder().encode(
+      seq.toUpperCase().replaceAll(/[^\u0021-\u007e]/g, ''),
+    ),
+  )
 }

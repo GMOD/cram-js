@@ -1,6 +1,6 @@
 import { SharedReadCache } from '@gmod/shared-read-cache'
-import crc32 from 'crc/calculators/crc32'
 
+import { crc32 } from '../crc32.ts'
 import {
   CramArgumentError,
   CramMalformedError,
@@ -551,10 +551,7 @@ export default class CramFile<T extends CramRecord = CramRecord> {
     recordedCrc32: number,
     description: string,
   ) {
-    // this shift >>> 0 is equivalent to crc32(b).unsigned but uses the
-    // internal calculator of crc32 to avoid accidentally importing buffer
-    // https://github.com/alexgorbatchev/crc/blob/31fc3853e417b5fb5ec83335428805842575f699/src/define_crc.ts#L5
-    const calculatedCrc32 = crc32(bytes) >>> 0
+    const calculatedCrc32 = crc32(bytes)
     if (calculatedCrc32 !== recordedCrc32) {
       throw new CramMalformedError(
         `crc mismatch in ${description}: recorded CRC32 = ${recordedCrc32}, but calculated CRC32 = ${calculatedCrc32}`,

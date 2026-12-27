@@ -12,8 +12,7 @@
  *
  * `CramFile.readBlockFromBuffer` delegates here.
  */
-import crc32 from 'crc/calculators/crc32'
-
+import { crc32 } from '../crc32.ts'
 import { CramMalformedError, CramUnimplementedError } from '../errors.ts'
 import * as htscodecs from '../htscodecs-wasm.ts'
 import { unzip } from '../unzip.ts'
@@ -141,7 +140,7 @@ export async function parseBlockFromBuffer({
         bufferOffset,
         bufferOffset + blockHeader._size + blockHeader.compressedSize,
       )
-      const calculatedCrc32 = crc32(blockData) >>> 0
+      const calculatedCrc32 = crc32(blockData)
       if (calculatedCrc32 !== crc.crc32) {
         throw new CramMalformedError(
           `crc mismatch in block data: recorded CRC32 = ${crc.crc32}, but calculated CRC32 = ${calculatedCrc32}`,
