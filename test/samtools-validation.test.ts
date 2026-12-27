@@ -237,7 +237,7 @@ describe('CRAM record count validation against samtools', () => {
       expect(features.length).toEqual(samtoolsCount)
     })
 
-    it('paired.cram region chr20:62501-64500 without viewAsPairs', async () => {
+    it('paired.cram region chr20:62501-64500', async () => {
       const cram = new IndexedCramFile({
         cramFilehandle: testDataFile('paired.cram'),
         index: new CraiIndex({
@@ -267,10 +267,7 @@ describe('CRAM record count validation against samtools', () => {
       })
 
       // getRecordsForRange uses 0-based coordinates
-      // Note: using viewAsPairs may fetch additional mate records
-      const features = await cram.getRecordsForRange(0, 15767, 28287, {
-        viewAsPairs: true,
-      })
+      const features = await cram.getRecordsForRange(0, 15767, 28287)
 
       const refNames = getRefNames('long_pair.cram')
       // samtools uses 1-based coordinates, so add 1 to start
@@ -279,8 +276,7 @@ describe('CRAM record count validation against samtools', () => {
         `${refNames[0]}:${15767 + 1}-28287`,
       )
 
-      // viewAsPairs fetches mate records, so count may be >= samtools count
-      expect(features.length).toBeGreaterThanOrEqual(samtoolsCount)
+      expect(features.length).toEqual(samtoolsCount)
     })
 
     it('raw_sorted_duplicates_removed.cram region 0-500', async () => {

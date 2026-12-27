@@ -262,11 +262,8 @@ export default class CraiIndex {
     // so the forward scan stops rather than running to the end of the
     // reference.
     //
-    // This used to filter the whole reference's entry list on every call. A
-    // whole-genome .crai runs to hundreds of thousands of slices, and
-    // `getRecordsForRange` with `viewAsPairs` calls this once per unmated read
-    // — so a query returning n reads did O(n x slices) work before deduplicating
-    // the slices it found down to a handful.
+    // This used to filter the whole reference's entry list on every call, and a
+    // whole-genome .crai runs to hundreds of thousands of slices.
     const earliestStart = queryStart - (maxSpan[seqId] ?? 0)
     let lo = 0
     let hi = entries.length

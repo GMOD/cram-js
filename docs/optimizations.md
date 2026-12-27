@@ -33,9 +33,7 @@ at parse time — and stops the forward scan at `queryEnd` rather than running t
 the end of the chromosome.
 
 `getEntriesForRange` used to filter the whole reference's entry list on every
-call. A whole-genome `.crai` is hundreds of thousands of slices, and
-`viewAsPairs` calls this once per unmated read, so a query returning n reads did
-O(n × slices) work to find a handful of slices.
+call, and a whole-genome `.crai` is hundreds of thousands of slices.
 
 ### Accumulate digits, don't build strings
 
@@ -116,16 +114,6 @@ ms to 0.13–0.20 ms on SRR396637 (−38% and −53% in two runs) and cut SRR396
 to −17%), because more of each slice passes the filter and still gets a view; on
 one run the gain was inside the control. The decode dominates a cold query,
 which did not change measurably.
-
-### Mate slices dedupe, and decode under the caller's options
-
-`viewAsPairs` looks up a slice per unmated read, and those lookups reduce to a
-handful of distinct slices. The lookups dedupe on the triple that identifies a
-slice. Keying on `Slice.toString()` gave every slice the same key,
-`[object Object]`, and raised no error. The mate slices also decode under the
-whole `opts`, not just the signal. `decodeTags` is part of the cache key, so a
-mate pass with different options decodes and caches a second copy of a slice the
-first pass already had.
 
 ## Decoding a slice
 

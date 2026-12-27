@@ -17,20 +17,8 @@ function openInterleaved() {
   })
 }
 
-type QueryOpts = Parameters<IndexedCramFile['getRecordsForRange']>[3]
-
-async function query(
-  ref: string | number,
-  start: number,
-  end: number,
-  opts?: QueryOpts,
-) {
-  const records = await openInterleaved().getRecordsForRange(
-    ref,
-    start,
-    end,
-    opts,
-  )
+async function query(ref: string | number, start: number, end: number) {
+  const records = await openInterleaved().getRecordsForRange(ref, start, end)
   return records.map(r => `${r.readName}:${r.sequenceId}:${r.start}`)
 }
 
@@ -56,25 +44,6 @@ test('a slice the index lists several times is returned once', async () => {
     'b5:1:302',
   ])
   expect(await query(-1, -1, 1)).toEqual(['u1:-1:-1', 'u2:-1:-1'])
-})
-
-test('viewAsPairs still looks for a mate when the slice is listed several times', async () => {
-  const pairs = await query('A', 5, 8, { viewAsPairs: true })
-  expect(pairs.filter(r => r.startsWith('far'))).toEqual([
-    'far:0:6',
-    'far:0:300',
-  ])
-
-  const across = await query('A', 11, 12, {
-    viewAsPairs: true,
-    pairAcrossChr: true,
-  })
-  expect(across.filter(r => /^(near|across)/.test(r)).sort()).toEqual([
-    'across:0:11',
-    'across:1:301',
-    'near:0:4',
-    'near:1:5',
-  ])
 })
 
 test('progress counts a slice listed several times once', async () => {

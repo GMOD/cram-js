@@ -93,18 +93,6 @@ test('a name not in the header has no records', async () => {
   ).toEqual([])
 })
 
-test('viewAsPairs finds mates when queried by name', async () => {
-  const cram = openIndexed('paired.cram')
-  const name = await cram.cram.getReferenceName(19)
-  const opts = { viewAsPairs: true }
-  const plain = await cram.getRecordsForRange(name!, 62500, 64500)
-  const pairs = await cram.getRecordsForRange(name!, 62500, 64500, opts)
-  expect(pairs.length).toBeGreaterThan(plain.length)
-  expect(readNames(pairs)).toEqual(
-    readNames(await cram.getRecordsForRange(19, 62500, 64500, opts)),
-  )
-})
-
 test('hasDataForReferenceSequence takes a reference name', async () => {
   const cram = openIndexed('ce#5.tmp.cram')
   expect(await cram.hasDataForReferenceSequence('CHROMOSOME_I')).toBe(true)

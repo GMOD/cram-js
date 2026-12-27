@@ -321,7 +321,6 @@ test('the same signal joining twice counts once', async () => {
   const controller = new AbortController()
   let fillSignal: AbortSignal | undefined
 
-  // what a viewAsPairs query does when a read and its mate land in one slice
   const first = cache.get('a', controller.signal, signal => {
     fillSignal = signal
     return promise
