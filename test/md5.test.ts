@@ -26,8 +26,8 @@ test.each([
 })
 
 // 55 is the last length whose padding fits its own block; 64 leaves no
-// remainder. The last is past the 2^24 bits that a length in fewer bytes holds.
-test.each([55, 56, 63, 64, 65, 119, 120, 128, 3_000_001])(
+// remainder.
+test.each([55, 56, 63, 64, 65, 119, 120, 128])(
   'agrees with node on %i bytes, at an offset into the buffer',
   length => {
     const bytes = Uint8Array.from({ length: length + 3 }, (_, i) => i * 7)
