@@ -36,9 +36,9 @@ export default {
       // Keep the license banners in the bundle instead of webpack's default of
       // extracting them to a sidecar .LICENSE.txt. The bundle here is not a
       // file we ship — it becomes a string inside one — so an extracted notice
-      // would be left behind in build/ while the code it covers (is-buffer,
-      // MIT) travelled on into every consumer with a banner pointing at a file
-      // that does not exist.
+      // would be left behind in build/ while the code it covers travelled on
+      // into every consumer with a banner pointing at a file that does not
+      // exist.
       new TerserPlugin({ extractComments: false }),
     ],
   },
