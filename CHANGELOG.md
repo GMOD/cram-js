@@ -1,3 +1,15 @@
+## [16.0.0](https://github.com/GMOD/cram-js/compare/v15.0.1...v16.0.0) (2026-12-28)
+
+### Features
+
+- **BREAKING** Remove viewAsPairs, pairAcrossChr and maxInsertSize ([182afef](https://github.com/GMOD/cram-js/commit/182afefc2031eb37472d2d404094cd82535a75a4))
+
+### Other Changes
+
+- Hash with our own CRC32 and MD5 ([b8d834b](https://github.com/GMOD/cram-js/commit/b8d834b55674a69ab6864bac6da273f7431fd20a))
+- Drop the crc and md5 dependencies ([574f7c2](https://github.com/GMOD/cram-js/commit/574f7c2c26e1d12abebccfccdfdddc24f546a97d))
+- Test MD5 at the padding edges only, without the 3 MB buffer ([c104c7a](https://github.com/GMOD/cram-js/commit/c104c7a1fcdaf309a179ec124c7f4807a6d183f2))
+
 ## [15.0.1](https://github.com/GMOD/cram-js/compare/v15.0.0...v15.0.1) (2026-12-26)
 
 ### Bug Fixes
